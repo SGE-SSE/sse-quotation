@@ -1984,20 +1984,37 @@ function askIndentRates(run){
 function printIndentDocument(){ askIndentRates(_printIndentDocument); }
 function exportIndentDocumentPDF(){ askIndentRates(_exportIndentDocumentPDF); }
 function _printIndentDocument(){
-  const pages=buildIndentDocPages();
-  if(!pages){ alert("Add at least one item before printing the Indent."); return; }
-  const holder=window.open("","_blank");
-  if(!holder){ alert("Please allow pop-ups for this site, then try again."); return; }
-  const t=((qno.value||"Indent")).replace(/[\/:]/g,"-");
-  holder.document.write(`<!DOCTYPE html><html><head><title>${t}</title>
-    <style>@page{ margin:14mm; } body{ font-family:Arial,sans-serif; color:#1a1a1a; margin:0; padding:0; }</style>
-    </head><body>${pages}
-    <script>
-      window.onload=function(){ setTimeout(function(){ window.print(); }, 200); };
-      window.onafterprint=function(){ window.close(); };
-    <\/script>
-    </body></html>`);
-  holder.document.close();
+  /* One print job PER SUPPLIER (own page set, own file name) — so "Save as PDF" gives a separate file for each supplier. */
+  const names=buildIndentDocPages("__names");
+  if(!names||!names.length){ alert("Add at least one item before printing the Indent."); return; }
+  const base=exportFileName();
+  const safe=n=>String(n).replace(/[\\/:*?"<>|]/g,"-");
+  const oldTitle=((qno.value||"Indent")).replace(/[\/:]/g,"-");
+  const origDocTitle=document.title;
+  const st=document.getElementById("saveStatus");
+  if(names.length>1 && st) st.textContent=names.length+" supplier indents — print / save each one in turn: "+names.join(", ");
+  (async()=>{
+    try{
+      for(let i=0;i<names.length;i++){
+        const g=names[i], html=buildIndentDocPages(g);
+        const title=indFileBase(i,g,names);
+        await new Promise(res=>{
+          const f=document.createElement("iframe");
+          f.style.cssText="position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+          document.body.appendChild(f);
+          const d=f.contentWindow.document;
+          d.open();
+          d.write('<!DOCTYPE html><html><head><title>'+title.replace(/</g,"&lt;")+'</title><style>@page{ margin:14mm; } body{ font-family:Arial,sans-serif; color:#1a1a1a; margin:0; padding:0; }</style></head><body>'+html+'</body></html>');
+          d.close();
+          document.title=title;
+          setTimeout(()=>{
+            try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ console.warn(e); }
+            setTimeout(()=>{ f.remove(); res(); },400);
+          },300);
+        });
+      }
+    } finally { document.title=origDocTitle; }
+  })();
 }
 function _exportIndentDocumentPDF(){
   const names=buildIndentDocPages("__names");
@@ -2011,7 +2028,7 @@ function _exportIndentDocumentPDF(){
       for(const g of names){
         el.innerHTML=buildIndentDocPages(g);
         el.style.boxShadow="none"; el.style.borderRadius="0"; el.style.background="#fff"; el.style.overflow="visible"; el.style.maxWidth="100%";
-        const opt={ margin:8, filename:base+" - "+safe(g)+" INDENT.pdf",
+        const opt={ margin:8, filename:indFileBase(names.indexOf(g),g,names)+".pdf",
           html2canvas:{ scale:2, useCORS:true, windowWidth:el.scrollWidth, scrollX:0, scrollY:0 },
           jsPDF:{ unit:"mm", format:"a4", orientation:"portrait" },
           pagebreak:{ mode:["css","legacy"], avoid:["tr","thead"] } };
@@ -2019,7 +2036,7 @@ function _exportIndentDocumentPDF(){
         await new Promise(r=>setTimeout(r,600));
       }
     } finally { el.innerHTML=originalHTML; el.setAttribute("style",originalStyle); }
-    if(names.length>1) alert(names.length+" brand-wise indent PDFs downloaded:\n\n"+names.join("\n")+"\n\n(If your browser asks, allow multiple downloads.)");
+    if(names.length>1) alert(names.length+(indHasAssign()?" supplier-wise":" brand-wise")+" indent PDFs downloaded:\n\n"+names.join("\n")+"\n\n(If your browser asks, allow multiple downloads.)");
   })();
 }
 /* Excel: one indent workbook per brand / supplier group */
@@ -2050,9 +2067,9 @@ function _exportIndentExcelBrandWise(){
     if(showRates){ data.push([]); data.push(["","","","","","","","Total (excl. GST)",total.toFixed(2)]); }
     const wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(data),safe(g).slice(0,31));
-    XLSX.writeFile(wb,base+" - "+safe(g)+" INDENT.xlsx");
+    XLSX.writeFile(wb,indFileBase(i,g,names)+".xlsx");
   },i*700));
-  if(names.length>1) setTimeout(()=>alert(names.length+" brand-wise indent Excel files downloaded:\n\n"+names.join("\n")+"\n\n(If your browser asks, allow multiple downloads.)"),names.length*700+300);
+  if(names.length>1) setTimeout(()=>alert(names.length+(indHasAssign()?" supplier-wise":" brand-wise")+" indent Excel files downloaded:\n\n"+names.join("\n")+"\n\n(If your browser asks, allow multiple downloads.)"),names.length*700+300);
 }
 /* Sequential indent numbers, e.g. SGE-SSE-IND-001, SGE-SSE-IND-002...
    Counter is kept in this browser's localStorage since the indent itself
@@ -2154,6 +2171,15 @@ function indInitObserver(){
   const cn=document.getElementById("custName"); if(cn) cn.addEventListener("input",()=>{ if(currentDocType==="IND") indRenderSummary(); });
 }
 
+/* Indent file names: SGE-IND-52A-PARTY NAME, then SGE-IND-52B-PARTY NAME for the next supplier / brand group of the same indent. */
+function indFileBase(i,g,names){
+  const no=(qno.value||"").trim();
+  const m=no.match(/^(SGE|ESL)(?:-SSE)?-IND-0*(\d+)/i);
+  const letter=i<26?String.fromCharCode(65+i):String(i+1);
+  const head=m?(m[1].toUpperCase()+"-IND-"+m[2]+letter):("INDENT-"+letter);
+  const party=(!indHasAssign() && names && names.length===1 && (custName.value||"").trim())?(custName.value||"").trim().toUpperCase():g;
+  return head+"-"+String(party).replace(/[\\/:*?"<>|]/g,"-");
+}
 function getNextIndentNo(){
   const key=(currentFirm==="EESHA")?"ESL_INDENT_SEQ":"SSE_INDENT_SEQ";
   const seq=(parseInt(localStorage.getItem(key)||"0",10)||0)+1;
