@@ -277,7 +277,7 @@ setFirm(currentFirm);
       <button type="button" onclick="openDocLedger()" style="font-size:11px;padding:4px 10px;background:#0b5a8a;color:#fff;border:none;border-radius:4px;cursor:pointer">📒 Ledger</button>
       <button type="button" onclick="openBulkDisc()" style="font-size:11px;padding:4px 10px;background:#b8590a;color:#fff;border:none;border-radius:4px;cursor:pointer">✏️ Bulk Discount Edit</button>
       <button type="button" onclick="openDcDashboard()" style="font-size:11px;padding:4px 10px;background:#8a5a00;color:#fff;border:none;border-radius:4px;cursor:pointer">🚚 DC Billing Dashboard</button>
-      <button type="button" onclick="openPbDashboard()" style="font-size:11px;padding:4px 10px;background:#5b2a86;color:#fff;border:none;border-radius:4px;cursor:pointer">🧾 Pre Billing Dashboard</button>
+      <button type="button" onclick="openIndentDashboard()" style="font-size:11px;padding:4px 10px;background:#5b2a86;color:#fff;border:none;border-radius:4px;cursor:pointer">📋 Indent Dashboard</button>
       <button type="button" onclick="openPartyHistory()" style="font-size:11px;padding:4px 10px;background:#1a3c6e;color:#fff;border:none;border-radius:4px;cursor:pointer">📜 Party History</button>
       <button type="button" onclick="openDeletedQuotations()" style="font-size:11px;padding:4px 10px;background:#c0392b;color:#fff;border:none;border-radius:4px;cursor:pointer">🗑️ Deleted Quotations</button>
       <button type="button" onclick="openItemSearch()" style="font-size:11px;padding:4px 10px;background:#6a1b9a;color:#fff;border:none;border-radius:4px;cursor:pointer">🔍 Item Search</button>
@@ -4705,17 +4705,29 @@ async function indRefresh(){
   }catch(e){ _indErr=String(e.message||e).slice(0,160); }
   updateIndBadge();
   if(document.getElementById("indTrk")) renderIndentTracker();
+  if(document.getElementById("indDash")) renderIndentDashboard();
 }
 function updateIndBadge(){
   const n=_indRows.filter(x=>x.status!=="BILLED").length+_qGet().length;
+  const mi=_indRows.filter(x=>indInfo(x).missing).length;
   const b=document.getElementById("pendIndBtn");
-  if(b) b.textContent="📋 PENDING INDENTS"+(n?" ("+n+")":"");
+  if(b){ b.textContent="📋 PENDING INDENTS"+(n?" ("+n+")":"")+(mi?" · 🧾 "+mi+" BILL"+(mi>1?"S":"")+" MISSING":""); b.style.background=mi?"#c0392b":"#e65100"; }
 }
 async function indSet(no,status){
   let bill="";
-  if(status==="BILLED"){ bill=prompt("Enter the supplier BILL NUMBER:","")||""; if(!bill.trim()){alert("Bill number required.");return;} }
+  if(status==="BILLED"){ bill=prompt("Enter the supplier BILL NUMBER:",((_indRows.find(r=>r.no===no)||{}).bill_no)||"")||""; if(!bill.trim()){alert("Bill number required.");return;} }
   const body={status}; if(bill) body.bill_no=bill.trim();
   const res=await fetch(_IB+"?no=eq."+encodeURIComponent(no),{method:"PATCH",headers:{..._IH,Prefer:"return=minimal"},body:JSON.stringify(body)});
+  if(!res.ok){ alert("Could not update: "+await res.text()); return; }
+  indRefresh();
+}
+/* Bill marked by mistake -> put the indent back to BILL PENDING (material status is worked out from what was received) */
+async function indUnbill(no){
+  const x=_indRows.find(r=>r.no===no); if(!x) return;
+  if(!confirm("Remove the bill ("+(x.bill_no||"-")+") from indent "+no+" and mark it BILL PENDING again?")) return;
+  const mat=indMat({...x,status:"X"});
+  const status=mat==="FULL"?"GOODS RECEIVED":(mat==="PART"?"PARTIAL RECEIVED":"BILL PENDING");
+  const res=await fetch(_IB+"?no=eq."+encodeURIComponent(no),{method:"PATCH",headers:{..._IH,Prefer:"return=minimal"},body:JSON.stringify({status,bill_no:""})});
   if(!res.ok){ alert("Could not update: "+await res.text()); return; }
   indRefresh();
 }
@@ -4863,11 +4875,15 @@ async function confirmReceive(){
     }catch(e){ fails.push(r.it.desc+": "+String(e.message).slice(0,80)); }
   }
   const allDone=(x.items||[]).every((it,k)=>(rc[k]||0)>=it.qty-1e-9);
-  const status=(allDone||close)?"GOODS RECEIVED":(Object.keys(rc).length?"PARTIAL RECEIVED":x.status);
+  const _prev=x.received||{};
+  if(todo.some(r=>(rc[r.k]||0)>(_prev[r.k]||0))) rc._last=date||new Date().toISOString().slice(0,10);   // date of latest material receipt (used for bill-missing ageing)
+  if(close) rc._closed=true;
+  /* Material status and bill status are independent: if the bill had already come, it stays BILLED. */
+  const status=(x.status==="BILLED")?"BILLED":((allDone||close)?"GOODS RECEIVED":(Object.keys(rc).filter(k=>k[0]!=="_").length?"PARTIAL RECEIVED":x.status));
   await fetch(_IB+"?no=eq."+encodeURIComponent(x.no),{method:"PATCH",headers:{..._IH,Prefer:"return=minimal"},body:JSON.stringify({received:rc,status})});
   document.getElementById("rcvBox").remove(); _rcv=null;
   if(fails.length) alert("Some items failed and were NOT added:\n"+fails.join("\n"));
-  else alert("Stock IN added to "+locName.toUpperCase()+". Status: "+status+(status==="PARTIAL RECEIVED"?"\nThe balance stays in PENDING INDENTS – use 'Receive balance' when it arrives.":""));
+  else alert("Stock IN added to "+locName.toUpperCase()+". Status: "+(status==="BILLED"?"BILLED (bill already received)":status)+(status==="PARTIAL RECEIVED"?"\nThe balance stays in PENDING INDENTS – use 'Receive balance' when it arrives.":""));
   if(typeof refreshStockQuiet==="function") refreshStockQuiet();
   if(typeof load==="function"){ try{load(true);}catch(e){} }
   indRefresh();
@@ -4879,28 +4895,252 @@ function openIndentTracker(){
     m.onclick=e=>{ if(e.target===m) m.remove(); }; document.body.appendChild(m); }
   renderIndentTracker(); indRefresh();
 }
+/* ---- INDENT DASHBOARD: material status and bill status are tracked SEPARATELY ----
+   Material  : NOT RECEIVED / PARTIAL / RECEIVED   (from the "received" quantities)
+   Bill      : BILL PENDING / BILL RECEIVED        (status BILLED + bill no.)
+   BILL MISSING = material already in (fully or partly) but the supplier bill has not come. */
+let _indFilter="ALL", _indQ="";
+const _indDaysAgo=s=>{ if(!s) return null; const t=String(s); const d=new Date(t.length===10?t+"T00:00:00":t); if(isNaN(d)) return null; return Math.max(0,Math.floor((Date.now()-d.getTime())/864e5)); };
+const _indDaysTxt=d=>d===null?"":(d===0?"today":d+" day"+(d>1?"s":""));
+function indMat(x){
+  const rc=x.received||{}, its=x.items||[];
+  const got=its.reduce((s,_,k)=>s+(+rc[k]||0),0);
+  const full=its.length>0&&its.every((it,k)=>(+rc[k]||0)>=(+it.qty)-1e-9);
+  if(full) return "FULL";
+  if(x.status==="GOODS RECEIVED"||rc._closed) return got>0?"FULL":"CLOSED0";
+  if(got>0||x.status==="PARTIAL RECEIVED") return "PART";
+  return "NONE";
+}
+function indInfo(x){
+  const mat=indMat(x), rc=x.received||{};
+  const billed=x.status==="BILLED"||!!(x.bill_no&&String(x.bill_no).trim());
+  const missing=!billed&&(mat==="FULL"||mat==="PART");
+  const refDate=rc._last||x.created_at||"";
+  return {mat,billed,missing,fromReceipt:!!rc._last,days:_indDaysAgo(refDate)};
+}
+function indFilt(f){ _indFilter=f; renderIndentTracker(); }
+function indSearch(v){ _indQ=v; renderIndentTracker(); }
 function renderIndentTracker(){
   const m=document.getElementById("indTrk"); if(!m) return;
-  const col={"BILL PENDING":"#c0392b","PARTIAL RECEIVED":"#b8860b","GOODS RECEIVED":"#e65100","BILLED":"#1b7a4a"};
-  const a=_indRows.slice().sort((x,y)=>(x.status==="BILLED")-(y.status==="BILLED"));
-  const rows=a.map(x=>{
-    const rc=x.received||{};
+  if(!document.getElementById("indTrkBody")){
+    m.innerHTML='<div style="background:#fff;color:#1a1a1a;border-radius:10px;max-width:1000px;width:100%;max-height:90vh;overflow:auto;padding:14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:10px;flex-wrap:wrap"><b style="font-size:15px">📋 Indent Dashboard – Bills Tracker (live)</b><span><input id="indSearchBox" placeholder="Search indent / supplier / customer / bill no…" oninput="indSearch(this.value)" style="font-size:12px;padding:6px 8px;border:1px solid #c5d3e8;border-radius:6px;width:260px;max-width:100%"> <button onclick="document.getElementById(\'indTrk\').remove()">✕ Close</button></span></div><div id="indTrkBody"></div></div>';
+    document.getElementById("indSearchBox").value=_indQ;
+  }
+  const all=_indRows.map(x=>({x,...indInfo(x)}));
+  const cMiss=all.filter(r=>r.missing).length;
+  const cAwait=all.filter(r=>!r.billed&&r.mat==="NONE").length;
+  const cBilled=all.filter(r=>r.billed).length;
+  const card=(f,label,n,c)=>'<button onclick="indFilt(\''+f+'\')" style="flex:1;min-width:150px;text-align:left;cursor:pointer;padding:10px 12px;border-radius:8px;border:2px solid '+c+';background:'+(_indFilter===f?c:"#fff")+';color:'+(_indFilter===f?"#fff":c)+'"><div style="font-size:22px;font-weight:800;line-height:1">'+n+'</div><div style="font-size:11.5px;font-weight:700;margin-top:3px">'+label+'</div></button>';
+  let list=all.filter(r=>_indFilter==="MISSING"?r.missing:_indFilter==="AWAIT"?(!r.billed&&r.mat==="NONE"):_indFilter==="BILLED"?r.billed:true);
+  const q=(_indQ||"").trim().toLowerCase();
+  if(q) list=list.filter(r=>[r.x.no,r.x.supplier,r.x.cust,r.x.qno,r.x.bill_no].concat((r.x.items||[]).map(i=>i.desc)).join(" ").toLowerCase().includes(q));
+  const rank=r=>r.missing?0:(!r.billed?1:2);
+  list=list.map((r,i)=>({...r,i})).sort((a,b)=>rank(a)-rank(b)||(rank(a)===0?((b.days||0)-(a.days||0)):a.i-b.i));
+  const MAT={FULL:["✔ MATERIAL RECEIVED","#1b7a4a"],PART:["◐ PARTIAL RECEIVED","#b8860b"],NONE:["⏳ NOT RECEIVED","#888"],CLOSED0:["✖ CLOSED – nothing received","#888"]};
+  const rows=list.map(r=>{
+    const x=r.x, rc=x.received||{};
     const items=(x.items||[]).map((i,k)=>{
-      const r=rc[k]||0, bal=+(i.qty-r).toFixed(2);
-      let t=i.desc+(i.colour&&i.colour!=="-"?" ("+i.colour+")":"")+" – "+i.qty+" "+(i.unit||"");
+      const rr=rc[k]||0, bal=+(i.qty-rr).toFixed(2);
+      let t=_rcEsc(i.desc)+(i.colour&&i.colour!=="-"?" ("+_rcEsc(i.colour)+")":"")+" – "+i.qty+" "+_rcEsc(i.unit||"");
       if(i.qtnQty!==undefined&&i.qtnQty!==""&&parseFloat(i.qtnQty)>0&&parseFloat(i.qtnQty)!==+i.qty) t+=' <span style="color:#6a1b9a;font-size:10.5px">(qtn '+i.qtnQty+(+i.qty>parseFloat(i.qtnQty)?', +'+(+i.qty-parseFloat(i.qtnQty)).toFixed(2)+' extra':'')+')</span>';
-      if(r>0) t+=' <span style="color:#1b7a4a">(recd '+r+')</span>';
-      if(r>0&&bal>0) t+=' <span style="color:#b8860b;font-weight:700">(balance '+bal+')</span>';
+      if(rr>0) t+=' <span style="color:#1b7a4a">(recd '+rr+')</span>';
+      if(rr>0&&bal>0) t+=' <span style="color:#b8860b;font-weight:700">(balance '+bal+')</span>';
       return t;
     }).join("<br>");
-    const canRecv=x.status==="BILL PENDING"||x.status==="PARTIAL RECEIVED";
-    const btns=x.status==="BILLED"?"":(canRecv?'<button onclick="openReceive(\''+x.no+'\')">'+(x.status==="PARTIAL RECEIVED"?'Receive balance':'Goods received')+'</button> ':'')+'<button onclick="indSet(\''+x.no+'\',\'BILLED\')">Bill received</button> ';
-    return '<tr style="border-top:1px solid #ddd;vertical-align:top"><td style="padding:6px"><b>'+x.no+'</b><br><small>'+new Date(x.created_at).toLocaleDateString("en-IN")+'</small></td><td style="padding:6px">'+x.supplier+'</td><td style="padding:6px">'+(x.cust?(x.cust==="OFFICE STOCK"?'<span style="background:#e3f2fd;color:#0d47a1;padding:2px 7px;border-radius:10px;font-size:11px;font-weight:700;white-space:nowrap">🏢 OFFICE STOCK</span>':'<span style="background:#fff3e0;color:#8a5a00;padding:2px 7px;border-radius:10px;font-size:11px;font-weight:700">👤 '+_rcEsc(x.cust)+'</span>')+(x.qno?'<br><small>Ref: '+_rcEsc(x.qno)+'</small>':''):'<span style="color:#999">—</span>')+'</td><td style="padding:6px;font-size:11px">'+items+'</td><td style="padding:6px"><b style="color:'+(col[x.status]||"#333")+'">'+x.status+'</b>'+(x.bill_no?'<br><small>Bill: '+x.bill_no+'</small>':'')+'</td><td style="padding:6px;white-space:nowrap">'+btns+'<button onclick="indDel(\''+x.no+'\')">🗑</button></td></tr>';
+    const mt=MAT[r.mat];
+    const lastTxt=rc._last?'<br><small style="color:#555">last in: '+new Date(rc._last+"T00:00:00").toLocaleDateString("en-IN")+'</small>':'';
+    const matCell='<b style="color:'+mt[1]+';font-size:11.5px">'+mt[0]+'</b>'+lastTxt;
+    let billCell;
+    if(r.billed){
+      billCell='<b style="color:#1b7a4a;font-size:11.5px">✅ BILL RECEIVED</b>'+(x.bill_no?'<br><small>Bill: '+_rcEsc(x.bill_no)+'</small>':'');
+    }else if(r.missing){
+      const dc=(r.days!==null&&r.days>=7)?"#c0392b":"#8a5a00";
+      billCell='<b style="color:#c0392b;font-size:12px">🧾 BILL PENDING</b><br><small style="color:'+dc+';font-weight:700">⚠ MISSING'+(r.days!==null?' – '+_indDaysTxt(r.days)+(r.fromReceipt?' since material received':' since indent'):'')+'</small>';
+    }else{
+      billCell='<b style="color:#c0392b;font-size:11.5px">🧾 BILL PENDING</b>'+(r.mat==="NONE"?'<br><small style="color:#888">awaiting material</small>':'');
+    }
+    const bs='style="background:#1b7a4a;color:#fff;border:none;border-radius:5px;padding:4px 8px;font-weight:700;cursor:pointer"';
+    let btns="";
+    if(r.mat==="NONE"||r.mat==="PART") btns+='<button onclick="openReceive(\''+x.no+'\')">'+(r.mat==="PART"?'Receive balance':'Goods received')+'</button> ';
+    if(r.billed) btns+='<button onclick="indSet(\''+x.no+'\',\'BILLED\')" title="Change bill number">✏ Bill no</button> <button onclick="indUnbill(\''+x.no+'\')" title="Marked by mistake? put it back to BILL PENDING">↩ Undo bill</button> ';
+    else btns+='<button '+(r.missing?bs:'')+' onclick="indSet(\''+x.no+'\',\'BILLED\')">Bill received</button> ';
+    return '<tr style="border-top:1px solid #ddd;vertical-align:top;'+(r.missing?'background:#fff4f2;box-shadow:inset 4px 0 0 #c0392b':'')+'"><td style="padding:6px"><b>'+_rcEsc(x.no)+'</b><br><small>'+new Date(x.created_at).toLocaleDateString("en-IN")+'</small></td><td style="padding:6px">'+_rcEsc(x.supplier)+'</td><td style="padding:6px">'+(x.cust?(x.cust==="OFFICE STOCK"?'<span style="background:#e3f2fd;color:#0d47a1;padding:2px 7px;border-radius:10px;font-size:11px;font-weight:700;white-space:nowrap">🏢 OFFICE STOCK</span>':'<span style="background:#fff3e0;color:#8a5a00;padding:2px 7px;border-radius:10px;font-size:11px;font-weight:700">👤 '+_rcEsc(x.cust)+'</span>')+(x.qno?'<br><small>Ref: '+_rcEsc(x.qno)+'</small>':''):'<span style="color:#999">—</span>')+'</td><td style="padding:6px;font-size:11px">'+items+'</td><td style="padding:6px">'+matCell+'</td><td style="padding:6px">'+billCell+'</td><td style="padding:6px;white-space:nowrap">'+btns+'<button onclick="indDel(\''+x.no+'\')">🗑</button></td></tr>';
   }).join("");
-  m.innerHTML='<div style="background:#fff;color:#1a1a1a;border-radius:10px;max-width:900px;width:100%;max-height:90vh;overflow:auto;padding:14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="font-size:15px">📋 Indents – Bill Pending Tracker (live)</b><button onclick="document.getElementById(\'indTrk\').remove()">✕ Close</button></div>'+
-   (_indErr?'<div style="background:#fdecea;color:#a32;padding:8px;border-radius:6px;font-size:12px;margin-bottom:8px">Database table not ready: '+_indErr+'<br>Run the SQL for the "indents" table in Supabase once.</div>':'')+
-   '<div style="font-size:11.5px;color:#555;margin-bottom:8px">Material arrived (fully <b>or partly</b>)? Click <b>Goods received</b> and enter the quantity that came – Stock IN is added to the Godown or Office (you choose each time) and the balance stays pending as <b>PARTIAL RECEIVED</b>. When the supplier bill comes, click <b>Bill received</b> and enter the bill no.</div>'+
-   (a.length?'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr style="background:#f3f3f3;text-align:left"><th style="padding:6px">Indent</th><th style="padding:6px">Supplier</th><th style="padding:6px">For (Customer / Office)</th><th style="padding:6px">Items</th><th style="padding:6px">Status</th><th style="padding:6px">Action</th></tr>'+rows+'</table></div>':'<p>No indents raised yet.</p>')+'</div>';
+  document.getElementById("indTrkBody").innerHTML=
+   (_indErr?'<div style="background:#fdecea;color:#a32;padding:8px;border-radius:6px;font-size:12px;margin-bottom:8px">Database table not ready: '+_rcEsc(_indErr)+'<br>Run the SQL for the "indents" table in Supabase once.</div>':'')+
+   '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">'+
+     card("MISSING","🧾 BILLS MISSING<br><span style=\'font-weight:400\'>material in, bill not received</span>",cMiss,"#c0392b")+
+     card("AWAIT","⏳ AWAITING MATERIAL<br><span style=\'font-weight:400\'>bill also pending</span>",cAwait,"#b8860b")+
+     card("BILLED","✅ BILL RECEIVED<br><span style=\'font-weight:400\'>completed</span>",cBilled,"#1b7a4a")+
+     card("ALL","📋 ALL INDENTS<br><span style=\'font-weight:400\'>everything</span>",all.length,"#1a3c6e")+
+   '</div>'+
+   '<div style="font-size:11.5px;color:#555;margin-bottom:8px">Every indent carries <b>two statuses</b>: <b>Material</b> (not / partial / received) and <b>Bill</b> (pending / received). Material arrived? Click <b>Goods received</b> (Stock IN is added). Supplier bill came? Click <b>Bill received</b> and enter the bill no. Indents whose material is in but bill is not are shown in red as <b>BILL MISSING</b>, oldest first.</div>'+
+   (list.length?'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr style="background:#f3f3f3;text-align:left"><th style="padding:6px">Indent</th><th style="padding:6px">Supplier</th><th style="padding:6px">For (Customer / Office)</th><th style="padding:6px">Items</th><th style="padding:6px">Material</th><th style="padding:6px">Bill</th><th style="padding:6px">Action</th></tr>'+rows+'</table></div>':'<p>'+(_indRows.length?'No indents match this filter.':'No indents raised yet.')+'</p>');
+}
+/* ===== INDENT DASHBOARD — same look & flow as the Ledger (full page, tabs, filters, cards, table, drill-down, Print, Excel) =====
+   Shows for every indent: FOR WHOM, WHAT items (ordered / received / balance), SUPPLIER, MATERIAL status, BILL status (pending / missing), age. */
+const _ID={view:"docs",kind:"",key:""};
+let _idList=[];
+const _LST={OK:["✔ Received","#e3f6ea","#1b7a4a"],PART:["◐ Partial","#fff3e0","#b36b00"],PEND:["⏳ Pending","#fdeaea","#c0392b"],CLOSED:["✖ Closed short","#eee","#666"]};
+const _IDMAT={FULL:["✔ Material received","#e3f6ea","#1b7a4a"],PART:["◐ Partial received","#fff3e0","#b36b00"],NONE:["⏳ Not received","#fdeaea","#c0392b"],CLOSED0:["✖ Closed – nothing received","#eee","#666"]};
+const _idWho=x=>(x.cust&&String(x.cust).trim())||"— Not specified —";
+const _idFmt=d=>{ try{ const t=new Date(d); if(isNaN(t)) return ""; return String(t.getDate()).padStart(2,"0")+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+t.getFullYear(); }catch(e){ return ""; } };
+const _idV=id=>{ const e=document.getElementById(id); return e?e.value:""; };
+const _idPill=(t,bg,c)=>'<span style="background:'+bg+';color:'+c+';font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;white-space:nowrap">'+t+'</span>';
+function _idBuild(x){
+  const i=indInfo(x), rc=x.received||{}, open=(i.mat==="NONE"||i.mat==="PART");
+  const lines=(x.items||[]).map((it,k)=>{
+    const ord=+it.qty||0, rec=+rc[k]||0;
+    const bal=open?Math.max(0,+(ord-rec).toFixed(2)):0;
+    return {it,ord,rec,bal,st:rec>=ord-1e-9?"OK":(!open?"CLOSED":(rec>0?"PART":"PEND"))};
+  });
+  return {x,...i,lines,matPend:open,billPend:!i.billed&&i.mat!=="CLOSED0",done:i.billed&&(i.mat==="FULL"||i.mat==="CLOSED0"),
+    idays:_indDaysAgo(x.created_at),who:_idWho(x),sup:x.supplier||"— No supplier —",pendLines:lines.filter(l=>l.bal>0).length};
+}
+function _idFiltered(rows,withStatus){
+  const q=_idV("idSearch").trim().toLowerCase(), who=_idV("idWho"), sup=_idV("idSup"), st=_idV("idSt"), from=_idV("idFrom"), to=_idV("idTo");
+  return rows.filter(r=>{
+    if(who&&r.who!==who) return false;
+    if(sup&&r.sup!==sup) return false;
+    const d=String(r.x.created_at||"").slice(0,10);
+    if(from&&d<from) return false;
+    if(to&&d>to) return false;
+    if(q&&![r.x.no,r.x.supplier,r.x.cust,r.x.qno,r.x.bill_no].concat(r.lines.map(l=>l.it.desc)).join(" ").toLowerCase().includes(q)) return false;
+    if(withStatus&&((st==="MATPEND"&&!r.matPend)||(st==="BILLPEND"&&!r.billPend)||(st==="MISSING"&&!r.missing)||(st==="DONE"&&!r.done))) return false;
+    return true;
+  });
+}
+const _idMatBadge=r=>{ const m=_IDMAT[r.mat]; return _idPill(m[0],m[1],m[2])+(r.pendLines?'<div style="font-size:10.5px;color:#c0392b;margin-top:2px">'+r.pendLines+' item'+(r.pendLines>1?'s':'')+' pending</div>':'')+((r.x.received||{})._last?'<div style="font-size:10.5px;color:#5a6a85;margin-top:2px">last in: '+_idFmt(r.x.received._last+"T00:00:00")+'</div>':''); };
+const _idBillBadge=r=>r.billed?_idPill("✅ Bill received","#e3f6ea","#1b7a4a")+(r.x.bill_no?'<div style="font-size:10.5px;margin-top:2px">Bill: '+_rcEsc(r.x.bill_no)+'</div>':'')
+  :(r.missing?_idPill("⚠ BILL MISSING","#c0392b","#fff")+'<div style="font-size:10.5px;margin-top:2px;font-weight:700;color:'+((r.days!==null&&r.days>=7)?"#c0392b":"#b36b00")+'">'+(r.days!==null?_indDaysTxt(r.days)+(r.fromReceipt?' since material in':' since indent'):'')+'</div>'
+  :(r.mat==="CLOSED0"?'<span style="color:#888;font-size:11.5px">nothing to bill</span>':_idPill("🧾 Bill pending","#fdeaea","#c0392b")+(r.mat==="NONE"?'<div style="font-size:10.5px;color:#888;margin-top:2px">awaiting material</div>':'')));
+const _idWhoTxt=r=>r.x.cust?(r.x.cust==="OFFICE STOCK"?'<span style="background:#e3f2fd;color:#0d47a1;padding:2px 7px;border-radius:10px;font-size:11px;font-weight:700;white-space:nowrap">🏢 OFFICE STOCK</span>':'<span class="cbLgLink" onclick="idStmt(\'who\',\''+encodeURIComponent(r.who)+'\')">'+_rcEsc(r.x.cust)+'</span>')+(r.x.qno?'<div style="font-size:10.5px;color:#5a6a85">Ref: '+_rcEsc(r.x.qno)+'</div>':''):'<span style="color:#999">—</span>';
+const _idSupTxt=r=>'<span class="cbLgLink" onclick="idStmt(\'sup\',\''+encodeURIComponent(r.sup)+'\')">'+_rcEsc(r.sup)+'</span>';
+function _idActs(r){
+  const x=r.x; let b="";
+  if(r.mat==="NONE"||r.mat==="PART") b+='<button onclick="openReceive(\''+x.no+'\')">'+(r.mat==="PART"?'Receive balance':'Goods received')+'</button> ';
+  if(r.billed) b+='<button onclick="indSet(\''+x.no+'\',\'BILLED\')" title="Change bill number">✏ Bill no</button> <button onclick="indUnbill(\''+x.no+'\')" title="Marked by mistake? back to BILL PENDING">↩ Undo</button>';
+  else if(r.mat!=="CLOSED0") b+='<button '+(r.missing?'style="background:#1b7a4a;color:#fff;border:none;border-radius:5px;padding:3px 8px;font-weight:700;cursor:pointer"':'')+' onclick="indSet(\''+x.no+'\',\'BILLED\')">Bill received</button>';
+  return b;
+}
+const _idItemName=l=>_rcEsc(l.it.desc)+(l.it.colour&&l.it.colour!=="-"?" ("+_rcEsc(l.it.colour)+")":"");
+const _idQty=l=>'Ord <b>'+l.ord+'</b> · Recd <b style="color:#1b7a4a">'+l.rec+'</b> · Bal <b style="color:'+(l.bal>0?"#c0392b":"#1b7a4a")+'">'+l.bal+'</b> '+_rcEsc(l.it.unit||"");
+const _idCard=(l,v,col)=>'<div style="background:#fff;border:1px solid #c5d3e8;border-left:4px solid '+col+';border-radius:8px;padding:8px 12px"><div style="font-size:11px;color:#5a6a85;font-weight:700">'+l+'</div><div style="font-size:17px;font-weight:800;color:#1a1a2e">'+v+'</div></div>';
+const _idSort=(a,b)=>(a.missing?0:a.billPend?1:2)-(b.missing?0:b.billPend?1:2)||(a.missing?((b.days||0)-(a.days||0)):0);
+const _idEmpty=(c,t)=>'<tr><td colspan="'+c+'" style="padding:24px;text-align:center;color:#888">'+t+'</td></tr>';
+function _idTot(rs){ return {n:rs.length,pl:rs.reduce((s,r)=>s+r.pendLines,0),mp:rs.filter(r=>r.matPend).length,bp:rs.filter(r=>r.billPend).length,mi:rs.filter(r=>r.missing).length,dn:rs.filter(r=>r.done).length,oldest:rs.filter(r=>r.missing).reduce((m,r)=>Math.max(m,r.days||0),0)}; }
+function _idLineRows(rs,first){   // one table row per item line
+  const out=[]; let n=0;
+  rs.forEach(r=>r.lines.forEach((l,i)=>{ n++; const ls=_LST[l.st];
+    out.push('<tr class="'+(r.missing?'idMiss':'')+'"><td>'+n+'</td><td style="white-space:nowrap">'+_idFmt(r.x.created_at)+'</td><td><b>'+_rcEsc(r.x.no)+'</b></td><td>'+first(r)+'</td><td>'+_idItemName(l)+'</td><td class="r">'+l.ord+' '+_rcEsc(l.it.unit||"")+'</td><td class="r">'+l.rec+'</td><td class="r"><b style="color:'+(l.bal>0?"#c0392b":"#1b7a4a")+'">'+l.bal+'</b></td><td>'+_idPill(ls[0],ls[1],ls[2])+'</td><td>'+(i===0?_idBillBadge(r):'')+'</td><td class="np">'+(i===0?_idActs(r):'')+'</td></tr>'); }));
+  return out.join("");
+}
+function renderIndentDashboard(){
+  const pg=document.getElementById("indDash"); if(!pg||pg.style.display==="none"||!document.getElementById("idBody")) return;
+  const rows=_indRows.map(_idBuild);
+  const fill=(id,vals,lbl)=>{ const s=document.getElementById(id), cur=s.value; s.innerHTML='<option value="">'+lbl+'</option>'+vals.map(v=>'<option value="'+_rcEsc(v)+'">'+_rcEsc(v)+'</option>').join(""); s.value=vals.includes(cur)?cur:""; };
+  fill("idWho",[...new Set(rows.map(r=>r.who))].sort(),"All customers / office");
+  fill("idSup",[...new Set(rows.map(r=>r.sup))].sort(),"All suppliers");
+  ["docs","who","sup","items"].forEach(v=>{ const b=document.getElementById("idV_"+v); if(b) b.classList.toggle("on",_ID.view===v); });
+  document.getElementById("idFilters").style.display=_ID.view==="stmt"?"none":"flex";
+  const body=document.getElementById("idBody"), cards=document.getElementById("idCards");
+  const err=_indErr?'<div style="padding:8px 12px;background:#fdecea;color:#a32;font-size:12px">Database table not ready: '+_rcEsc(_indErr)+'</div>':'';
+  /* ---- statement (drill-down) ---- */
+  if(_ID.view==="stmt"){
+    const rs=rows.filter(r=>_ID.kind==="who"?r.who===_ID.key:r.sup===_ID.key).sort(_idSort); _idList=rs; const t=_idTot(rs);
+    cards.innerHTML='<div style="grid-column:1/-1;display:flex;align-items:center;gap:10px"><button type="button" onclick="idSetView(\''+_ID.kind+'\')" style="background:#fff;border:1px solid #c5d3e8;border-radius:6px;padding:6px 12px;cursor:pointer">← Back</button><b style="font-size:16px;color:#1a3c6e">'+_rcEsc(_ID.key)+' — Indent Statement ('+(_ID.kind==="who"?"For whom":"Supplier")+')</b></div>'+
+      _idCard("Indents",t.n,"#1a3c6e")+_idCard("Items pending (material)",t.pl,"#b36b00")+_idCard("Bills pending",t.bp,"#e65100")+_idCard("Bills missing",t.mi,"#c0392b")+_idCard("Completed",t.dn,"#1b7a4a");
+    const k=_ID.kind==="who"?["Supplier",_idSupTxt]:["For whom",_idWhoTxt];
+    body.innerHTML=err+'<table><thead><tr><th>#</th><th>Date</th><th>Indent</th><th>'+k[0]+'</th><th>Item</th><th class="r">Ordered</th><th class="r">Received</th><th class="r">Balance</th><th>Material</th><th>Bill</th><th class="np">Action</th></tr></thead><tbody>'+(_idLineRows(rs,k[1])||_idEmpty(11,"No entries."))+'</tbody><tfoot><tr><td colspan="11">TOTAL — '+t.n+' indent(s) · '+t.pl+' item line(s) material pending · '+t.bp+' bill(s) pending · '+t.mi+' bill(s) missing</td></tr></tfoot></table>';
+    return;
+  }
+  const base=_idFiltered(rows,false), list=_idFiltered(rows,true); _idList=list;
+  const t=_idTot(base);
+  cards.innerHTML=_idCard("Indents",t.n,"#1a3c6e")+_idCard("Material pending","<span>"+t.mp+"</span> <small style='font-size:11px;font-weight:600;color:#5a6a85'>("+t.pl+" items)</small>","#b36b00")+_idCard("Bill pending",t.bp,"#e65100")+_idCard("Bills missing (material in, bill not)",t.mi+(t.mi?" <small style='font-size:11px;font-weight:600;color:#c0392b'>oldest "+t.oldest+"d</small>":""),"#c0392b")+_idCard("Completed",t.dn,"#1b7a4a");
+  /* ---- For Whom / Supplier-wise summary ---- */
+  if(_ID.view==="who"||_ID.view==="sup"){
+    const kf=_ID.view==="who"?(r=>r.who):(r=>r.sup), m={};
+    list.forEach(r=>{ (m[kf(r)]=m[kf(r)]||[]).push(r); });
+    const g=Object.keys(m).map(k=>({k,t:_idTot(m[k])})).sort((a,b)=>b.t.mi-a.t.mi||b.t.bp-a.t.bp||a.k.localeCompare(b.k));
+    const T=_idTot(list);
+    body.innerHTML=err+'<table><thead><tr><th>#</th><th>'+(_ID.view==="who"?"For whom (Customer / Office)":"Supplier")+'</th><th class="r">Indents</th><th class="r">Material pending (indents)</th><th class="r">Items pending</th><th class="r">Bill pending</th><th class="r">Bills missing</th><th class="r">Oldest missing (days)</th><th class="r">Completed</th></tr></thead><tbody>'+
+      (g.map((x,i)=>'<tr class="'+(x.t.mi?'idMiss':'')+'"><td>'+(i+1)+'</td><td><span class="cbLgLink" onclick="idStmt(\''+_ID.view+'\',\''+encodeURIComponent(x.k)+'\')">'+_rcEsc(x.k)+'</span></td><td class="r">'+x.t.n+'</td><td class="r">'+x.t.mp+'</td><td class="r">'+x.t.pl+'</td><td class="r">'+x.t.bp+'</td><td class="r" style="'+(x.t.mi?'color:#c0392b;font-weight:800':'')+'">'+x.t.mi+'</td><td class="r">'+(x.t.mi?x.t.oldest:'')+'</td><td class="r">'+x.t.dn+'</td></tr>').join("")||_idEmpty(9,"No entries match."))+
+      '</tbody><tfoot><tr><td colspan="2">TOTAL</td><td class="r">'+T.n+'</td><td class="r">'+T.mp+'</td><td class="r">'+T.pl+'</td><td class="r">'+T.bp+'</td><td class="r">'+T.mi+'</td><td class="r"></td><td class="r">'+T.dn+'</td></tr></tfoot></table>';
+    return;
+  }
+  /* ---- Pending items (material still to arrive) ---- */
+  if(_ID.view==="items"){
+    const ln=[]; list.forEach(r=>r.lines.forEach(l=>{ if(l.bal>0) ln.push({r,l}); })); ln.sort((a,b)=>(b.r.idays||0)-(a.r.idays||0));
+    body.innerHTML=err+'<table><thead><tr><th>#</th><th>Indent date</th><th>Indent</th><th>Item</th><th class="r">Pending qty</th><th class="r">Ordered / Recd</th><th>Supplier</th><th>For whom</th><th class="r">Age</th><th>Bill</th><th class="np">Action</th></tr></thead><tbody>'+
+      (ln.map(({r,l},i)=>'<tr><td>'+(i+1)+'</td><td style="white-space:nowrap">'+_idFmt(r.x.created_at)+'</td><td><b>'+_rcEsc(r.x.no)+'</b></td><td>'+_idItemName(l)+'</td><td class="r"><b style="color:#c0392b">'+l.bal+'</b> '+_rcEsc(l.it.unit||"")+'</td><td class="r">'+l.ord+' / '+l.rec+'</td><td>'+_idSupTxt(r)+'</td><td>'+_idWhoTxt(r)+'</td><td class="r" style="color:'+((r.idays||0)>=7?"#c0392b":"#444")+'">'+(r.idays!==null?_indDaysTxt(r.idays):"")+'</td><td>'+_idBillBadge(r)+'</td><td class="np">'+'<button onclick="openReceive(\''+r.x.no+'\')">'+(r.mat==="PART"?"Receive balance":"Goods received")+'</button></td></tr>').join("")||_idEmpty(11,"🎉 No material pending for the selected indents."))+
+      '</tbody><tfoot><tr><td colspan="11">TOTAL — '+ln.length+' item line(s) pending (oldest indent first)</td></tr></tfoot></table>';
+    return;
+  }
+  /* ---- All indents (default) ---- */
+  const rs=list.slice().sort(_idSort);
+  body.innerHTML=err+'<table><thead><tr><th>#</th><th>Date</th><th>Indent</th><th>For whom</th><th>Supplier</th><th>Items (ordered / received / balance)</th><th>Material</th><th>Bill</th><th class="r">Age</th><th class="np">Action</th></tr></thead><tbody>'+
+    (rs.map((r,i)=>'<tr class="'+(r.missing?'idMiss':'')+'"><td>'+(i+1)+'</td><td style="white-space:nowrap">'+_idFmt(r.x.created_at)+'</td><td><b>'+_rcEsc(r.x.no)+'</b></td><td>'+_idWhoTxt(r)+'</td><td>'+_idSupTxt(r)+'</td><td style="font-size:11.5px;min-width:260px">'+r.lines.map(l=>'<div style="display:flex;justify-content:space-between;gap:8px;border-bottom:1px dotted #e3eaf5;padding:2px 0"><span style="flex:1;min-width:0">'+_idItemName(l)+'</span><span style="flex:0 0 118px;text-align:right">'+_idQty(l)+'</span></div>').join("")+'</td><td>'+_idMatBadge(r)+'</td><td>'+_idBillBadge(r)+'</td><td class="r" style="font-size:11.5px">'+(r.idays!==null?_indDaysTxt(r.idays):"")+'</td><td class="np">'+_idActs(r)+'</td></tr>').join("")||_idEmpty(10,"No indents match."))+
+    '</tbody><tfoot><tr><td colspan="10">TOTAL — '+rs.length+' indent(s) · '+rs.reduce((a,r)=>a+r.pendLines,0)+' item line(s) material pending · '+rs.filter(r=>r.billPend).length+' bill(s) pending · '+rs.filter(r=>r.missing).length+' bill(s) missing</td></tr></tfoot></table>';
+}
+function idSetView(v){ _ID.view=v; renderIndentDashboard(); }
+function idStmt(kind,k){ _ID.kind=kind; _ID.key=decodeURIComponent(k); _ID.view="stmt"; renderIndentDashboard(); const p=document.getElementById("indDash"); if(p) p.scrollTop=0; }
+function _idTitle(){ return _ID.view==="stmt"?"Indents — "+_ID.key:({docs:"Indent Dashboard — All Indents",who:"Indent Dashboard — For Whom",sup:"Indent Dashboard — Supplier-wise",items:"Indent Dashboard — Pending Items"})[_ID.view]; }
+function idPrint(){
+  const c=document.getElementById("idBody").cloneNode(true); c.querySelectorAll(".np").forEach(e=>e.remove());
+  const body=c.innerHTML.replace(/ onclick="[^"]*"/g,"");
+  const w=window.open("","_blank"); if(!w){ alert("Please allow pop-ups to print."); return; }
+  w.document.write('<html><head><title>'+_rcEsc(_idTitle())+'</title><style>body{font-family:Arial,sans-serif;font-size:11px;margin:14px}h3{color:#1a3c6e;margin:0 0 8px}table{width:100%;border-collapse:collapse}th{background:#1a3c6e;color:#fff;padding:5px;text-align:left}td{padding:4px 5px;border-bottom:1px solid #ccc;vertical-align:top}.r{text-align:right}tfoot td{font-weight:800;background:#eef3fb}</style></head><body><h3>'+_rcEsc(_idTitle())+'</h3><div style="margin-bottom:6px;color:#555">Printed '+_idFmt(new Date())+'</div>'+body+'</body></html>');
+  w.document.close(); w.focus(); setTimeout(()=>w.print(),300);
+}
+function idExcel(){
+  if(!_idList.length){ alert("Nothing to export."); return; }
+  let data,name;
+  if(_ID.view==="who"||_ID.view==="sup"){
+    const m={}; _idList.forEach(r=>{ const k=_ID.view==="who"?r.who:r.sup; (m[k]=m[k]||[]).push(r); });
+    name=_ID.view==="who"?"For Whom":"Supplier-wise";
+    data=[[_ID.view==="who"?"For whom":"Supplier","Indents","Material pending (indents)","Items pending","Bill pending","Bills missing","Oldest missing (days)","Completed"]].concat(Object.keys(m).sort().map(k=>{ const t=_idTot(m[k]); return [k,t.n,t.mp,t.pl,t.bp,t.mi,t.mi?t.oldest:"",t.dn]; }));
+  }else{
+    name=_ID.view==="items"?"Pending Items":(_ID.view==="stmt"?"Statement":"All Indents");
+    data=[["Indent No","Indent Date","For (Customer / Office)","Ref","Supplier","Item","Colour","Unit","Ordered","Received","Balance (material pending)","Line Status","Indent Material Status","Bill Status","Bill No","Indent Age (days)","Bill Missing (days)"]];
+    _idList.forEach(r=>r.lines.forEach(l=>{ if(_ID.view==="items"&&l.bal<=0) return;
+      data.push([r.x.no,_idFmt(r.x.created_at),r.who,r.x.qno||"",r.x.supplier||"",l.it.desc,(l.it.colour&&l.it.colour!=="-")?l.it.colour:"",l.it.unit||"",l.ord,l.rec,l.bal,_LST[l.st][0].replace(/^\S+\s/,""),_IDMAT[r.mat][0].replace(/^\S+\s/,""),r.billed?"Bill Received":(r.mat==="CLOSED0"?"Nothing to bill":"Bill Pending"),r.x.bill_no||"",r.idays===null?"":r.idays,(r.missing&&r.days!==null)?r.days:""]); }));
+  }
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(data),name); XLSX.writeFile(wb,"SSE_IndentDashboard_"+name.replace(/\s+/g,"")+".xlsx");
+}
+function idClose(){ const p=document.getElementById("indDash"); if(p) p.style.display="none"; document.body.style.overflow=""; }
+function openIndentDashboard(){
+  let p=document.getElementById("indDash");
+  if(!p){
+    const st=document.createElement("style");
+    st.textContent='#idBody table{width:100%;border-collapse:collapse;font-size:12px}#idBody th{background:#1a3c6e;color:#fff;padding:7px 6px;text-align:left;position:sticky;top:0}#idBody td{padding:6px;border-bottom:1px solid #e3eaf5;vertical-align:top;word-break:break-word}#idBody td.np{white-space:normal!important;width:104px;min-width:104px}#idBody td.np button{display:block;width:100%;margin:0 0 4px 0;font-size:11px;padding:4px 5px;cursor:pointer}#idBody td.r{white-space:normal}#idBody tr:hover td{background:#f5f9ff}#idBody .r{text-align:right;white-space:nowrap}#idBody tr.idMiss td{background:#fff4f2}#idBody tfoot td{background:#eef3fb;font-weight:800;padding:8px}';
+    document.head.appendChild(st);
+    p=document.createElement("div"); p.id="indDash"; p.className="no-print";
+    p.style.cssText="display:none;position:fixed;inset:0;background:#f4f7fc;z-index:1500;overflow:auto;font-family:inherit";
+    const sel='font-size:12px;padding:8px;border:1px solid #c5d3e8;border-radius:6px', bt='background:rgba(255,255,255,.2);color:#fff;border:none;border-radius:6px;padding:6px 12px;cursor:pointer';
+    p.innerHTML='<div style="position:sticky;top:0;z-index:5;background:linear-gradient(135deg,#1a3c6e,#2a5298);color:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">'+
+      '<strong style="font-size:16px;margin-right:auto">📋 Indent Dashboard</strong>'+
+      '<button type="button" onclick="idSetView(\'docs\')" id="idV_docs" class="cbLgTab">All Indents</button>'+
+      '<button type="button" onclick="idSetView(\'who\')" id="idV_who" class="cbLgTab">For Whom</button>'+
+      '<button type="button" onclick="idSetView(\'sup\')" id="idV_sup" class="cbLgTab">Supplier-wise</button>'+
+      '<button type="button" onclick="idSetView(\'items\')" id="idV_items" class="cbLgTab">Pending Items</button>'+
+      '<button type="button" onclick="indRefresh()" style="'+bt+'">⟳ Refresh</button>'+
+      '<button type="button" onclick="idPrint()" style="'+bt+'">🖨️ Print</button>'+
+      '<button type="button" onclick="idExcel()" style="'+bt+'">📥 Excel</button>'+
+      '<button type="button" onclick="idClose()" style="background:#c0392b;color:#fff;border:none;border-radius:6px;padding:6px 14px;cursor:pointer;font-weight:700">✕ Close</button></div>'+
+      '<div style="max-width:none;margin:0 auto;padding:14px 10px 40px">'+
+      '<div id="idFilters" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">'+
+        '<input type="text" id="idSearch" placeholder="Search indent no / item / customer / supplier / bill no…" oninput="renderIndentDashboard()" style="flex:1;min-width:200px;font-size:13px;padding:8px 10px;border:1px solid #c5d3e8;border-radius:6px">'+
+        '<select id="idWho" onchange="renderIndentDashboard()" style="'+sel+'"></select>'+
+        '<select id="idSup" onchange="renderIndentDashboard()" style="'+sel+'"></select>'+
+        '<select id="idSt" onchange="renderIndentDashboard()" style="'+sel+'"><option value="">All status</option><option value="MATPEND">⏳ Material pending</option><option value="BILLPEND">🧾 Bill pending</option><option value="MISSING">⚠ Bills missing</option><option value="DONE">✅ Completed</option></select>'+
+        '<label style="font-size:11px;color:#5a6a85">From <input type="date" id="idFrom" onchange="renderIndentDashboard()" style="font-size:12px;padding:6px;border:1px solid #c5d3e8;border-radius:6px"></label>'+
+        '<label style="font-size:11px;color:#5a6a85">To <input type="date" id="idTo" onchange="renderIndentDashboard()" style="font-size:12px;padding:6px;border:1px solid #c5d3e8;border-radius:6px"></label></div>'+
+      '<div id="idCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px"></div>'+
+      '<div id="idBody" style="background:#fff;border:1px solid #c5d3e8;border-radius:8px;overflow:auto"></div></div>';
+    document.body.appendChild(p);
+  }
+  p.style.display="block"; document.body.style.overflow="hidden"; _ID.view="docs";
+  renderIndentDashboard(); indRefresh();
 }
 window.addEventListener("load",()=>{
   if(!document.getElementById("pendIndBtn")){
