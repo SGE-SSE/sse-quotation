@@ -248,6 +248,7 @@ setFirm(currentFirm);
     <label style="font-size:12px;font-weight:600;cursor:pointer"><input type="radio" name="docType" value="CB" onchange="switchDocType(this.value)"> Cash Bill</label>
     <label style="font-size:12px;font-weight:600;cursor:pointer"><input type="radio" name="docType" value="PI" onchange="switchDocType(this.value)"> Proforma Invoice</label>
     <label style="font-size:12px;font-weight:600;cursor:pointer"><input type="radio" name="docType" value="DC" onchange="switchDocType(this.value)"> Delivery Challan</label>
+    <label style="font-size:12px;font-weight:600;cursor:pointer"><input type="radio" name="docType" value="PB" onchange="switchDocType(this.value)"> Pre Billing</label>
     <label style="font-size:12px;font-weight:600;cursor:pointer"><input type="radio" name="docType" value="IND" onchange="switchDocType(this.value);indMoveCustomerOut()"> Indent</label>
     <label style="font-size:12px;font-weight:600;cursor:pointer"><input type="radio" name="docType" value="RET" onchange="switchDocType(this.value)"> Customer Return</label>
 
@@ -276,6 +277,7 @@ setFirm(currentFirm);
       <button type="button" onclick="openDocLedger()" style="font-size:11px;padding:4px 10px;background:#0b5a8a;color:#fff;border:none;border-radius:4px;cursor:pointer">📒 Ledger</button>
       <button type="button" onclick="openBulkDisc()" style="font-size:11px;padding:4px 10px;background:#b8590a;color:#fff;border:none;border-radius:4px;cursor:pointer">✏️ Bulk Discount Edit</button>
       <button type="button" onclick="openDcDashboard()" style="font-size:11px;padding:4px 10px;background:#8a5a00;color:#fff;border:none;border-radius:4px;cursor:pointer">🚚 DC Billing Dashboard</button>
+      <button type="button" onclick="openPbDashboard()" style="font-size:11px;padding:4px 10px;background:#5b2a86;color:#fff;border:none;border-radius:4px;cursor:pointer">🧾 Pre Billing Dashboard</button>
       <button type="button" onclick="openPartyHistory()" style="font-size:11px;padding:4px 10px;background:#1a3c6e;color:#fff;border:none;border-radius:4px;cursor:pointer">📜 Party History</button>
       <button type="button" onclick="openDeletedQuotations()" style="font-size:11px;padding:4px 10px;background:#c0392b;color:#fff;border:none;border-radius:4px;cursor:pointer">🗑️ Deleted Quotations</button>
       <button type="button" onclick="openItemSearch()" style="font-size:11px;padding:4px 10px;background:#6a1b9a;color:#fff;border:none;border-radius:4px;cursor:pointer">🔍 Item Search</button>
@@ -370,6 +372,10 @@ setFirm(currentFirm);
     </div>
   </div>
   <div id="retPrintLine" class="ret-print-only" style="margin-top:8px;padding:6px 10px;border:1.5px solid #1a3c6e;background:#eef4fb;font-size:12.5px;font-weight:700"></div>
+  <div class="no-print" id="pbBillingStatusBox" style="display:none;margin-top:10px;max-width:420px">
+    <label>Billing Status <span style="font-weight:400;font-style:italic">(office only)</span></label>
+    <div id="pbBillingStatusReadout" style="padding:8px 10px;border:1.5px solid #c5d3e8;border-radius:5px;font-size:12.5px;font-weight:700"></div>
+  </div>
   <div id="dcExtraBox" style="display:none;margin-top:10px;padding-top:10px;border-top:1px dashed #c5d3e8">
     <div class="customer-grid">
       <div><label>Site</label><input type="text" id="dcSite" placeholder="Site / project name"></div>
@@ -485,6 +491,22 @@ setFirm(currentFirm);
     <div><label>&nbsp;</label><button class="btn-add" onclick="addCustomItem()">➕ ADD</button></div>
   </div>
 </div>
+</div>
+
+<!-- INDENT: GROUP ITEMS BY SUPPLIER -->
+<div id="indGroupBar" class="no-print" style="display:none;margin:0 14px 8px;padding:10px 12px;background:#eef7f0;border:1.5px solid #1b7a4a;border-radius:7px">
+  <div style="font-size:12.5px;font-weight:800;color:#1b7a4a">🏭 Group items by supplier <span style="font-weight:400;font-style:italic;color:#5a6a85">(optional)</span></div>
+  <div style="font-size:11px;color:#5a6a85;margin:3px 0 8px">The same brand can be bought from different suppliers. Tick the items in the table below, type the supplier, press <b>Assign</b>. Items not assigned go to the supplier in Supplier Details (or their brand group, if nothing is assigned). Each supplier gets its own page / Excel / Pending Indent.</div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+    <button type="button" onclick="indSelectAll(true)" style="font-size:11px;padding:5px 10px;background:#fff;color:#1a3c6e;border:1px solid #c5d3e8;border-radius:4px;cursor:pointer">☑ Select all</button>
+    <button type="button" onclick="indSelectAll(false)" style="font-size:11px;padding:5px 10px;background:#fff;color:#1a3c6e;border:1px solid #c5d3e8;border-radius:4px;cursor:pointer">☐ Clear ticks</button>
+    <input type="text" id="indAssignName" list="indSupList" autocomplete="off" placeholder="Supplier name for ticked items…" onfocus="indLoadSupNames()" onkeydown="if(event.key==='Enter'){event.preventDefault();indAssignSelected();}" style="flex:1;min-width:200px;font-size:12px;padding:6px 9px;border:1px solid #c5d3e8;border-radius:5px">
+    <datalist id="indSupList"></datalist>
+    <button type="button" onclick="indAssignSelected()" style="font-size:12px;font-weight:700;padding:6px 14px;background:#1b7a4a;color:#fff;border:none;border-radius:5px;cursor:pointer">➕ Assign ticked</button>
+    <button type="button" onclick="indClearAssign(false)" style="font-size:11px;padding:5px 10px;background:#fff;color:#c0392b;border:1px solid #e3b5ae;border-radius:4px;cursor:pointer">Remove from ticked</button>
+    <button type="button" onclick="indClearAssign(true)" style="font-size:11px;padding:5px 10px;background:#fff;color:#c0392b;border:1px solid #e3b5ae;border-radius:4px;cursor:pointer">Reset all</button>
+  </div>
+  <div id="indGroupSummary" style="margin-top:8px;font-size:11.5px;color:#1a1a2e"></div>
 </div>
 
 <!-- REGULAR TABLE -->
@@ -696,6 +718,24 @@ setFirm(currentFirm);
       <button type="button" onclick="setDcDashFilter('all')" id="dcFilterBtnAll" style="font-size:12px;font-weight:700;padding:6px 14px;border-radius:16px;border:1.5px solid #5a6a85;background:#fff;color:#5a6a85;cursor:pointer">All</button>
     </div>
     <div id="dcDashboardList" style="overflow-y:auto;padding:14px 18px;flex:1"></div>
+  </div>
+</div>
+
+<!-- PRE BILLING DASHBOARD MODAL -->
+<div id="pbDashboardModal" class="no-print" style="display:none;position:fixed;inset:0;background:rgba(20,20,30,.55);z-index:1000;align-items:center;justify-content:center;padding:12px">
+  <div style="background:#fff;width:100%;max-width:800px;max-height:88vh;border-radius:12px;overflow:hidden;box-shadow:0 12px 48px rgba(0,0,0,.35);display:flex;flex-direction:column">
+    <div style="background:linear-gradient(135deg,#5b2a86,#7d3fb5);color:#fff;padding:13px 18px;display:flex;justify-content:space-between;align-items:center">
+      <strong style="font-size:15px">🧾 Pre Billing — Dashboard</strong>
+      <button onclick="closePbDashboard()" style="background:rgba(255,255,255,.2);color:#fff;border:none;border-radius:6px;padding:6px 12px;cursor:pointer">✕</button>
+    </div>
+    <div style="padding:14px 18px;border-bottom:1px solid #eee;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <button type="button" onclick="setPbDashFilter('pending')" id="pbFilterBtnPending" style="font-size:12px;font-weight:700;padding:6px 14px;border-radius:16px;border:1.5px solid #c0392b;background:#c0392b;color:#fff;cursor:pointer">⏳ Pending</button>
+      <button type="button" onclick="setPbDashFilter('billed')" id="pbFilterBtnBilled" style="font-size:12px;font-weight:700;padding:6px 14px;border-radius:16px;border:1.5px solid #1b7a4a;background:#fff;color:#1b7a4a;cursor:pointer">✅ Billed</button>
+      <button type="button" onclick="setPbDashFilter('all')" id="pbFilterBtnAll" style="font-size:12px;font-weight:700;padding:6px 14px;border-radius:16px;border:1.5px solid #5a6a85;background:#fff;color:#5a6a85;cursor:pointer">All</button>
+      <input type="text" id="pbDashSearch" placeholder="Search by number or customer…" oninput="renderPbDashboard()" style="flex:1;min-width:160px;font-size:12px;padding:7px 10px;border:1px solid #c5d3e8;border-radius:6px">
+    </div>
+    <div id="pbDashSummary" style="padding:8px 18px;font-size:12px;font-weight:700;color:#5b2a86;background:#f6f0fb;border-bottom:1px solid #eee"></div>
+    <div id="pbDashboardList" style="overflow-y:auto;padding:14px 18px;flex:1"></div>
   </div>
 </div>
 
@@ -1834,16 +1874,8 @@ function showIndentBanner(result,docNo,addedCount){
    stock-shortage banner: BILL PENDING -> GOODS RECEIVED (adds Stock IN) -> BILLED (bill no.).
    Supplier = the party chosen in "Supplier Details". */
 function recordIndentFromDoc(docNo){
-  const its=[];
-  [...tbody.rows].forEach(r=>{
-    const c=r.cells; if(!c||c.length<8) return;
-    const qty=parseFloat(c[7].innerText)||0; if(!qty) return;
-    const colourRaw=c[4].innerText.trim();
-    its.push({line:c[1].innerText.trim(), code:(c[2].innerText||"").trim().replace(/^-$/,""), desc:c[3].innerText.trim(),
-      colour:(colourRaw&&colourRaw!=='-'&&colourRaw!=='—')?colourRaw:"-", unit:c[6].innerText.trim(), qty, qtnQty:(r.dataset&&r.dataset.qtnQty)||""});
-  });
-  if(!its.length) return;
-  recordIndent(docNo, (custName.value||"").trim()||"INDENT", its, (indPick&&indPick.doc_no)||"", getIndForLabel());
+  const gs=indBuildGroups(); if(!gs.length) return;
+  gs.forEach((g,i)=>recordIndent(indTrackNo(docNo,i), g.supplier, g.its, (indPick&&indPick.doc_no)||"", getIndForLabel()));
 }
 /* ---- INDENT document: prints in the plain indent layout (no prices) — same look as the indent
    raised from the stock-shortage banner. One page per supplier group; uses the document's own Indent No. ---- */
@@ -1857,13 +1889,13 @@ function buildIndentDocPages(onlyGroup){
     const dsx=r.dataset||{};
     const mrpV=(dsx.mrpRaw!==undefined&&dsx.mrpRaw!=="")?dsx.mrpRaw:(c[8]?c[8].innerText.trim():"-");           // true MRP even if hidden by brand toggle
     const discV=(dsx.discMode==="net")?"-":((dsx.discRaw!==undefined&&dsx.discRaw!=="")?dsx.discRaw:(c[9]?c[9].innerText.trim():"-"));
-    rows.push({qtnQty:dsx.qtnQty||"", line:c[1].innerText.trim()||"-", code:code||"-", desc:c[3].innerText.trim(),
+    rows.push({_r:r, qtnQty:dsx.qtnQty||"", line:c[1].innerText.trim()||"-", code:code||"-", desc:c[3].innerText.trim(),
       colour:(colourRaw&&colourRaw!=="—")?colourRaw:"-", unit:c[6].innerText.trim(), qty,
       mrp:mrpV||"-", disc:discV||"-", rate:c[10]?c[10].innerText.trim():"-", amt:c[12]?c[12].innerText.trim():"-"});
   });
   if(!rows.length) return "";
   const groups={};
-  rows.forEach(x=>{ const g=indentSupplierGroupFor(x.line); (groups[g]=groups[g]||[]).push(x); });
+  rows.forEach(x=>{ const g=indGroupName(x._r,x.line); (groups[g]=groups[g]||[]).push(x); });
   let names=Object.keys(groups).sort();
   if(onlyGroup==="__names") return names;
   if(onlyGroup) names=names.filter(n=>n===onlyGroup);
@@ -1923,7 +1955,7 @@ function buildIndentDocPages(onlyGroup){
             <tr><td colspan="${showMRP?10:8}" style="${td};text-align:right;font-weight:700;color:#7a5000;background:#fffaf0">GST 18%</td><td style="${td};text-align:right;font-weight:700;color:#7a5000;background:#fffaf0">${fm(grpTotal*0.18)}</td></tr>
             <tr><td colspan="${showMRP?10:8}" style="${td};text-align:right;font-weight:800">Total (incl. GST)</td><td style="${td};text-align:right;font-weight:800">${fm(grpTotal*1.18)}</td></tr>`:""}</tfoot>`:""}
         </table>
-        <div style="margin-top:26px;font-size:12px"><b>Supplier:</b> ${names.length===1&&party?esc(party):"_____________________________"} &nbsp;&nbsp; <b>Expected Date:</b> ______________</div>
+        <div style="margin-top:26px;font-size:12px"><b>Supplier:</b> ${indHasAssign()?esc(g):(names.length===1&&party?esc(party):"_____________________________")} &nbsp;&nbsp; <b>Expected Date:</b> ______________</div>
         <div style="display:flex;justify-content:space-between;margin-top:50px;font-size:12px">
           <div>Prepared By: ______________</div>
           <div>Approved By: ______________</div>
@@ -1998,7 +2030,7 @@ function _exportIndentExcelBrandWise(){
   [...tbody.rows].forEach(r=>{
     const c=r.cells; if(!c||c.length<8) return;
     const qty=parseFloat(c[7].innerText)||0; if(!qty) return;
-    const g=indentSupplierGroupFor(c[1].innerText.trim());
+    const g=indGroupName(r,c[1].innerText.trim());
     (groups[g]=groups[g]||[]).push(c);
   });
   const names=Object.keys(groups).sort();
@@ -2008,7 +2040,7 @@ function _exportIndentExcelBrandWise(){
   const num=v=>parseFloat(String(v==null?"":v).replace(/[₹,\s]/g,""))||0;
   names.forEach((g,i)=>setTimeout(()=>{
     const head=["S.No","Brand / Line","Item Code","Description","Colour","Unit","Qty"].concat(showRates?["Net Rate","Amount"]:[]);
-    const data=[[firmName()],["Material Indent / Purchase Order — "+g],[],["Indent No",qno.value,"Date",qdate.value],["Supplier",(names.length===1&&custName.value)?custName.value:g],[],head];
+    const data=[[firmName()],["Material Indent / Purchase Order — "+g],[],["Indent No",qno.value,"Date",qdate.value],["Supplier",(!indHasAssign()&&names.length===1&&custName.value)?custName.value:g],[],head];
     let total=0;
     groups[g].forEach((c,k)=>{
       const row=[k+1,c[1].innerText.trim(),c[2].innerText.trim(),c[3].innerText.trim(),c[4].innerText.trim(),c[6].innerText.trim(),c[7].innerText.trim()];
@@ -2025,6 +2057,103 @@ function _exportIndentExcelBrandWise(){
 /* Sequential indent numbers, e.g. SGE-SSE-IND-001, SGE-SSE-IND-002...
    Counter is kept in this browser's localStorage since the indent itself
    isn't saved to any database — it's just a print-and-send document. */
+/* ===== INDENT: assign items to different suppliers (same brand can be bought from different suppliers) =====
+   Each row can carry its own supplier (row.dataset.indSupplier, saved with the item as "indSupplier").
+   - Nothing assigned  -> old behaviour: one page per brand group, supplier = Supplier Details.
+   - Anything assigned -> one page / Excel / Pending-Indent entry PER SUPPLIER; unassigned rows go to the
+     Supplier Details name. */
+function indRowSupplier(r){ return String((r&&r.dataset&&r.dataset.indSupplier)||"").trim(); }
+function indHasAssign(){ return [...tbody.rows].some(r=>indRowSupplier(r)); }
+function indGroupName(r,lineText){
+  const a=indRowSupplier(r); if(a) return a;
+  if(!indHasAssign()) return indentSupplierGroupFor(lineText);
+  const top=(custName.value||"").trim().replace(/\s+/g," ").toUpperCase();
+  return top||indentSupplierGroupFor(lineText);
+}
+function indTrackNo(docNo,i){ return i===0?docNo:docNo+" ("+(i+1)+")"; }
+function indBuildGroups(){
+  const has=indHasAssign(), top=(custName.value||"").trim()||"INDENT", map={};
+  [...tbody.rows].forEach(r=>{
+    const c=r.cells; if(!c||c.length<8) return;
+    const qty=parseFloat(c[7].innerText)||0; if(!qty) return;
+    const colourRaw=c[4].innerText.trim();
+    const it={line:c[1].innerText.trim(), code:(c[2].innerText||"").trim().replace(/^-$/,""), desc:c[3].innerText.trim(),
+      colour:(colourRaw&&colourRaw!=='-'&&colourRaw!=='—')?colourRaw:"-", unit:c[6].innerText.trim(), qty, qtnQty:(r.dataset&&r.dataset.qtnQty)||""};
+    const sup=has?(indRowSupplier(r)||top).replace(/\s+/g," ").toUpperCase():top;
+    (map[sup]=map[sup]||[]).push(it);
+  });
+  return Object.keys(map).sort().map(k=>({supplier:k,its:map[k]}));
+}
+let _indSupNames=null;
+async function indLoadSupNames(){
+  const dl=document.getElementById("indSupList"); if(!dl) return;
+  if(_indSupNames===null){
+    _indSupNames=[];
+    try{ const { data } = await sb.from("parties").select("name").order("name").limit(2000); _indSupNames=(data||[]).map(x=>x.name).filter(Boolean); }catch(e){}
+  }
+  const used=[...tbody.rows].map(indRowSupplier).filter(Boolean);
+  const all=[...new Set([...used,...(_indSupNames||[])])];
+  dl.innerHTML=all.map(n=>'<option value="'+String(n).replace(/"/g,"&quot;")+'"></option>').join("");
+}
+function indSelectAll(on){ [...tbody.querySelectorAll(".indSel")].forEach(cb=>cb.checked=!!on); }
+function indAssignSelected(){
+  const inp=document.getElementById("indAssignName");
+  const name=(inp.value||"").trim().replace(/\s+/g," ").toUpperCase();
+  const sel=[...tbody.rows].filter(r=>r.querySelector(".indSel:checked"));
+  if(!sel.length){ alert("Tick the items (tick box in the Action column) that go to this supplier first."); return; }
+  if(!name){ alert("Type the supplier name for the ticked items."); inp.focus(); return; }
+  sel.forEach(r=>{ r.dataset.indSupplier=name; });
+  indSelectAll(false); indDecorateRows();
+  const st=document.getElementById("saveStatus"); if(st) st.textContent=sel.length+" item(s) assigned to "+name+". Save the Indent to keep this grouping.";
+}
+function indClearAssign(all){
+  const rows=[...tbody.rows].filter(r=>all||r.querySelector(".indSel:checked"));
+  if(!rows.length){ alert("Tick the items first."); return; }
+  rows.forEach(r=>{ delete r.dataset.indSupplier; });
+  indSelectAll(false); indDecorateRows();
+}
+function indRenderSummary(){
+  const box=document.getElementById("indGroupSummary"); if(!box) return;
+  const rows=[...tbody.rows], n=rows.length;
+  if(!n){ box.innerHTML=""; return; }
+  const cnt={}; let un=0;
+  rows.forEach(r=>{ const a=indRowSupplier(r); if(a) cnt[a]=(cnt[a]||0)+1; else un++; });
+  const names=Object.keys(cnt).sort();
+  if(!names.length){ box.innerHTML='<span style="color:#888">No supplier assigned — items print brand-wise under the Supplier Details name.</span>'; return; }
+  const top=(custName.value||"").trim().toUpperCase();
+  box.innerHTML=names.map(k=>'<span style="display:inline-block;margin:2px 6px 2px 0;padding:3px 9px;background:#fff;border:1px solid #1b7a4a;border-radius:12px;font-weight:700;color:#1b7a4a">🏭 '+pbEsc(k)+' · '+cnt[k]+'</span>').join("")+
+    (un?'<span style="display:inline-block;margin:2px 0;padding:3px 9px;background:#fff7e6;border:1px solid #f0b429;border-radius:12px;font-weight:700;color:#8a5a00">'+(top?('→ '+pbEsc(top)):'⚠ no supplier')+' · '+un+' unassigned</span>':'');
+}
+let _indDecoBusy=false, _indObs=null, _indDecoTimer=null;
+function indDecorateRows(){
+  if(_indDecoBusy) return; _indDecoBusy=true;
+  try{
+    if(_indObs) _indObs.disconnect();
+    const on=currentDocType==="IND";
+    [...tbody.rows].forEach(r=>{
+      const last=r.cells[r.cells.length-1]; if(!last) return;
+      let w=last.querySelector(".indSupWrap");
+      if(!on){ if(w) w.remove(); return; }
+      if(!w){
+        w=document.createElement("div"); w.className="indSupWrap no-print"; w.style.cssText="margin-top:4px;font-size:10.5px;text-align:center;max-width:120px;word-break:break-word;line-height:1.25";
+        w.innerHTML='<label style="cursor:pointer;display:block" title="Tick to assign this item to a supplier"><input type="checkbox" class="indSel"></label><span class="indSupTag" style="font-weight:700;color:#1b7a4a;display:block"></span>';
+        last.appendChild(w);
+      }
+      const s=indRowSupplier(r), t=w.querySelector(".indSupTag");
+      t.textContent=s?("🏭 "+s):"";
+    });
+    indRenderSummary();
+  }finally{
+    _indDecoBusy=false;
+    if(_indObs) _indObs.observe(tbody,{childList:true,subtree:true});
+  }
+}
+function indInitObserver(){
+  _indObs=new MutationObserver(()=>{ clearTimeout(_indDecoTimer); _indDecoTimer=setTimeout(indDecorateRows,30); });
+  _indObs.observe(tbody,{childList:true,subtree:true});
+  const cn=document.getElementById("custName"); if(cn) cn.addEventListener("input",()=>{ if(currentDocType==="IND") indRenderSummary(); });
+}
+
 function getNextIndentNo(){
   const key=(currentFirm==="EESHA")?"ESL_INDENT_SEQ":"SSE_INDENT_SEQ";
   const seq=(parseInt(localStorage.getItem(key)||"0",10)||0)+1;
@@ -2320,7 +2449,7 @@ function getFinancialYear(dateObj){
 
 /* Starting serial for each document type's numbering. Everything defaults to 1;
    Proforma Invoice is set to start its own series at 100 (100, 101, 102...). */
-const DOC_SERIAL_START = { QTN:1, CB:1, PI:100, DC:1058, RET:1 };
+const DOC_SERIAL_START = { QTN:1, CB:1, PI:100, DC:1058, RET:1, PB:1 };
 
 /* Counts existing quotations for THIS customer + doc_type within the financial
    year, so each customer's numbering starts fresh (per DOC_SERIAL_START) and increments on its own. */
@@ -2356,7 +2485,8 @@ function collectItemsFromTable(){
       qty: r.cells[7].innerText, mrp: mrpRaw, discount: discRaw, discMode: r.dataset.discMode||'pct',
       rate: r.cells[10].innerText, perMtr: r.cells[11].innerText, amount: r.cells[12].innerText,
       qtnQty: r.dataset.qtnQty||"", srcBill: r.dataset.srcBill||"",
-      retDisc: r.dataset.retDisc?true:undefined, retDiscAmt: r.dataset.retDiscAmt||undefined
+      retDisc: r.dataset.retDisc?true:undefined, retDiscAmt: r.dataset.retDiscAmt||undefined,
+      indSupplier: r.dataset.indSupplier||undefined
     };
   });
 }
@@ -2369,14 +2499,27 @@ function partyCodeFromName(name){
 // Cash Bill: Customer Phone + Kind Attn have no DB column, so they ride inside
 // the "remarks" text column as JSON (same trick DC/IND/RET use). Old plain-text
 // remarks still read fine via cbUnpack.
+function pbRemarksJSON(b){
+  return JSON.stringify({pb:1,
+    cbPhone:(document.getElementById("custPhone")?.value||"").trim(),
+    cbAttn:(document.getElementById("custAttn")?.value||"").trim(),
+    remarks:document.getElementById("remarksInput")?.value||"",
+    billed:!!(b&&b.billed), billedRefNo:(b&&b.billedRefNo)||"", billedDate:(b&&b.billedDate)||""});
+}
+function pbParse(q){ let j={}; try{ j=JSON.parse(q.remarks||"{}"); }catch(e){} return (j&&typeof j==="object")?j:{}; }
 function cbRemarksValue(){
   const rem=document.getElementById("remarksInput")?.value||"";
+  if(currentDocType==="PB") return pbRemarksJSON({billed:false});   // a fresh Pre-Bill always starts as not billed
   if(currentDocType!=="CB") return rem;
   return JSON.stringify({cbPhone:(document.getElementById("custPhone")?.value||"").trim(),
     cbAttn:(document.getElementById("custAttn")?.value||"").trim(), remarks:rem});
 }
 function cbUnpack(q){
   const out={remarks:q.remarks||"",phone:"",attn:""};
+  if(q.doc_type==="PB" && typeof q.remarks==="string" && q.remarks.trim().startsWith("{")){
+    try{ const j=JSON.parse(q.remarks); if(j && j.pb){ out.remarks=j.remarks||""; out.phone=j.cbPhone||""; out.attn=j.cbAttn||""; } }catch(e){}
+    return out;
+  }
   if(q.doc_type==="CB" && typeof q.remarks==="string" && q.remarks.trim().startsWith("{")){
     try{ const j=JSON.parse(q.remarks);
       if(j && ("cbPhone" in j || "cbAttn" in j)){ out.remarks=j.remarks||""; out.phone=j.cbPhone||""; out.attn=j.cbAttn||""; }
@@ -2401,8 +2544,11 @@ async function saveQuotation(){
     if(!f){ alert("Please select who this Indent is raised for — Customer Order or Office Stock."); document.getElementById("indFor").focus(); return; }
     if(f==="CUSTOMER" && !document.getElementById("indForName").value.trim()){ alert("Please enter the Customer Name / Site this Indent is for."); document.getElementById("indForName").focus(); return; }
     const sup=(custName.value||"").trim().toUpperCase().replace(/\s+/g," "), forN=((document.getElementById("indForName").value||"")+"|"+((indPick&&indPick.cust_name)||"")).toUpperCase().split("|").map(x=>x.trim().replace(/\s+/g," ")).filter(Boolean);
-    if(!sup){ alert("Please enter the SUPPLIER name in Supplier Details — this Indent is a purchase request to the supplier."); custName.focus(); return; }
-    if(forN.includes(sup)){ alert("The Supplier Details name is the same as the customer ("+custName.value.trim()+").\n\nPlease enter the SUPPLIER this Indent is to be raised on."); custName.focus(); custName.select(); return; }
+    const _allAssigned=tbody.rows.length>0 && [...tbody.rows].every(r=>indRowSupplier(r));
+    const _badSup=[...tbody.rows].map(indRowSupplier).filter(Boolean).find(x=>forN.includes(x.toUpperCase().replace(/\s+/g," ")));
+    if(_badSup){ alert("The supplier assigned to some items ("+_badSup+") is the same as the customer.\n\nPlease assign the SUPPLIER these items are to be bought from."); return; }
+    if(!sup && !_allAssigned){ alert("Please enter the SUPPLIER name in Supplier Details — or assign a supplier to every item using the 'Group items by supplier' box."); custName.focus(); return; }
+    if(sup && forN.includes(sup)){ alert("The Supplier Details name is the same as the customer ("+custName.value.trim()+").\n\nPlease enter the SUPPLIER this Indent is to be raised on."); custName.focus(); custName.select(); return; }
   }
   if(currentDocType==="RET"){
     const m=document.getElementById("retMode").value;
@@ -2472,24 +2618,24 @@ function indDupReplace(i){
 /* Keep PENDING INDENTS in step when an Indent document is replaced (only while still BILL PENDING with nothing received) */
 async function indSyncTracker(docNo){
   try{
-    const its=[];
-    [...tbody.rows].forEach(r=>{
-      const c=r.cells; if(!c||c.length<8) return;
-      const qty=parseFloat(c[7].innerText)||0; if(!qty) return;
-      const colourRaw=c[4].innerText.trim();
-      its.push({line:c[1].innerText.trim(), code:(c[2].innerText||"").trim().replace(/^-$/,""), desc:c[3].innerText.trim(),
-        colour:(colourRaw&&colourRaw!=='-'&&colourRaw!=='—')?colourRaw:"-", unit:c[6].innerText.trim(), qty, qtnQty:(r.dataset&&r.dataset.qtnQty)||""});
-    });
-    if(!its.length) return;
-    const res=await fetch(_IB+"?no=eq."+encodeURIComponent(docNo)+"&select=*",{headers:_IH});
-    const rows=res.ok?await res.json():[];
+    const gs=indBuildGroups(); if(!gs.length) return;
+    const res=await fetch(_IB+"?no=like."+encodeURIComponent(docNo+"*")+"&select=*",{headers:_IH});
+    const all=res.ok?await res.json():[];
+    const rows=all.filter(x=>x.no===docNo||String(x.no).startsWith(docNo+" ("));
     if(!rows.length){ recordIndentFromDoc(docNo); return; }
-    const row=rows[0], got=row.received&&Object.keys(row.received).length;
-    if(row.status!=="BILL PENDING"||got){ alert("Indent updated.\n\nNote: its Pending Indents entry is already "+row.status+(got?" (goods partly received)":"")+", so that entry was left unchanged."); return; }
-    const body={supplier:(custName.value||"").trim()||"INDENT", qno:(indPick&&indPick.doc_no)||"", cust:getIndForLabel(),
-      items:its.map(x=>({line:x.line,code:x.code,desc:x.desc,colour:x.colour,unit:x.unit,qty:x.qty,qtnQty:x.qtnQty||""}))};
-    await fetch(_IB+"?no=eq."+encodeURIComponent(docNo),{method:"PATCH",headers:{..._IH,Prefer:"return=minimal"},body:JSON.stringify(body)});
-    indRefresh();
+    const locked=rows.filter(x=>x.status!=="BILL PENDING"||(x.received&&Object.keys(x.received).length));
+    if(locked.length){ alert("Indent updated.\n\nNote: its Pending Indents entry ("+locked.map(x=>x.no+" — "+x.status).join(", ")+") already has goods received / is billed, so the Pending Indents entries were left unchanged."); return; }
+    if(gs.length===1 && rows.length===1){
+      const g=gs[0];
+      const body={supplier:g.supplier, qno:(indPick&&indPick.doc_no)||"", cust:getIndForLabel(),
+        items:g.its.map(x=>({line:x.line,code:x.code,desc:x.desc,colour:x.colour,unit:x.unit,qty:x.qty,qtnQty:x.qtnQty||""}))};
+      await fetch(_IB+"?no=eq."+encodeURIComponent(rows[0].no),{method:"PATCH",headers:{..._IH,Prefer:"return=minimal"},body:JSON.stringify(body)});
+      indRefresh();
+    }else{
+      // supplier grouping changed — replace all untouched (BILL PENDING) entries of this indent with the new groups
+      for(const r of rows){ await fetch(_IB+"?no=eq."+encodeURIComponent(r.no),{method:"DELETE",headers:_IH}); }
+      recordIndentFromDoc(docNo);
+    }
   }catch(e){ console.warn("Indent tracker sync skipped:",e.message); }
 }
 function closeSaveChoiceModal(){ document.getElementById("saveChoiceModal").style.display="none"; }
@@ -2529,6 +2675,14 @@ async function performUpdateExistingQuotation(){
       remarksVal=indRemarksJSON();
     }else if(currentDocType==="RET"){
       remarksVal=retRemarksJSON();
+    }else if(currentDocType==="PB"){
+      let keep={billed:false,billedRefNo:"",billedDate:""};
+      try{
+        const { data: exRow } = await sb.from("quotations").select("remarks").eq("id", currentQuotationId).single();
+        const ex=JSON.parse(exRow?.remarks||"{}");
+        keep={billed:!!ex.billed, billedRefNo:ex.billedRefNo||"", billedDate:ex.billedDate||""};
+      }catch(e){ /* couldn't read prior billing state — defaults to not-billed rather than blocking the update */ }
+      remarksVal=pbRemarksJSON(keep);
     }else{
       remarksVal=cbRemarksValue();
     }
@@ -2559,6 +2713,7 @@ async function performUpdateExistingQuotation(){
     status.textContent = `Updated ${qno.value} ✓ (same document — no new serial used)`;
     setTimeout(()=>status.textContent="", 5000);
     if(currentDocType==="DC") renderDcBillingStatus(currentQuotationId, JSON.parse(remarksVal));
+    if(currentDocType==="PB") renderPbBillingStatus(currentQuotationId, JSON.parse(remarksVal));
     if(currentDocType==="IND") await indSyncTracker(qno.value);
     try{
       if(currentDocType!=="IND"){
@@ -2653,6 +2808,7 @@ async function performInsertNewQuotation(){
     status.textContent = `Saved as ${docNo} ✓`;
     setTimeout(()=>status.textContent="", 5000);
     if(currentDocType==="DC" && currentQuotationId) renderDcBillingStatus(currentQuotationId, {billed:false});
+    if(currentDocType==="PB" && currentQuotationId) renderPbBillingStatus(currentQuotationId, {billed:false});
     try{
       /* No auto-create here anymore — saving a quotation only checks
          stock so the indent banner can warn about shortages/untracked
@@ -2812,6 +2968,100 @@ async function loadDcDashboard(){
 
 
 
+/* ===== PRE BILLING — billing status + dashboard =====
+   Pre Billing (doc_type "PB") is a priced document (rate, GST, totals) saved in the same "quotations" table.
+   Its Tally billing state (billed / ref no / date) lives inside the remarks JSON, exactly like Delivery Challan. */
+function renderPbBillingStatus(id, pb){
+  const box=document.getElementById("pbBillingStatusBox"), out=document.getElementById("pbBillingStatusReadout");
+  if(!box||!out) return;
+  box.style.display="";
+  if(pb && pb.billed){
+    out.innerHTML=`<span style="color:#1b7a4a">✅ Billed in Tally — Ref: ${pbEsc(pb.billedRefNo||"—")} (${pb.billedDate?new Date(pb.billedDate).toLocaleDateString("en-IN"):"—"})</span>
+      <button type="button" onclick="markPbBilled(${id})" style="margin-left:10px;font-size:10.5px;padding:2px 8px;background:#eef3fb;color:#1a3c6e;border:1px solid #c5d3e8;border-radius:4px;cursor:pointer">Change</button>
+      <button type="button" onclick="unmarkPbBilled(${id})" style="margin-left:6px;font-size:10.5px;padding:2px 8px;background:#fff;color:#c0392b;border:1px solid #e3b5ae;border-radius:4px;cursor:pointer">Undo</button>`;
+  }else{
+    out.innerHTML=`<span style="color:#c0392b">⏳ Pending — not yet billed in Tally</span>
+      <button type="button" onclick="markPbBilled(${id})" style="margin-left:10px;font-size:10.5px;padding:3px 10px;background:#1b7a4a;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:700">✅ Mark as Billed</button>`;
+  }
+}
+function pbEsc(v){ return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+async function markPbBilled(id){
+  const refNo=prompt("Tally Bill / Invoice Ref No:");
+  if(refNo===null) return;
+  if(!refNo.trim()){ alert("Ref No is required to mark this Billed."); return; }
+  const { data: q, error: readErr } = await sb.from("quotations").select("remarks").eq("id", id).single();
+  if(readErr){ alert("Could not load this Pre-Bill to update."); return; }
+  const pb=pbParse(q); pb.pb=1; pb.billed=true; pb.billedRefNo=refNo.trim(); pb.billedDate=new Date().toISOString().slice(0,10);
+  const { error: updErr } = await sb.from("quotations").update({ remarks: JSON.stringify(pb) }).eq("id", id);
+  if(updErr){ alert("Could not save billing status: "+updErr.message); return; }
+  if(currentQuotationId===id) renderPbBillingStatus(id, pb);
+  if(document.getElementById("pbDashboardModal")?.style.display==="flex") loadPbDashboard();
+  alert("Marked as billed ✓");
+}
+async function unmarkPbBilled(id){
+  if(!confirm("Mark this Pre-Bill as NOT billed again?")) return;
+  const { data: q, error: readErr } = await sb.from("quotations").select("remarks").eq("id", id).single();
+  if(readErr){ alert("Could not load this Pre-Bill to update."); return; }
+  const pb=pbParse(q); pb.pb=1; pb.billed=false; pb.billedRefNo=""; pb.billedDate="";
+  const { error: updErr } = await sb.from("quotations").update({ remarks: JSON.stringify(pb) }).eq("id", id);
+  if(updErr){ alert("Could not save billing status: "+updErr.message); return; }
+  if(currentQuotationId===id) renderPbBillingStatus(id, pb);
+  if(document.getElementById("pbDashboardModal")?.style.display==="flex") loadPbDashboard();
+}
+let pbDashFilter="pending", _pbRows=[];
+async function openPbDashboard(){
+  document.getElementById("pbDashboardModal").style.display="flex";
+  await loadPbDashboard();
+}
+function closePbDashboard(){ document.getElementById("pbDashboardModal").style.display="none"; }
+function setPbDashFilter(f){
+  pbDashFilter=f;
+  ["pending","billed","all"].forEach(k=>{
+    const btn=document.getElementById("pbFilterBtn"+k[0].toUpperCase()+k.slice(1));
+    const on=k===f, col=k==="pending"?"#c0392b":k==="billed"?"#1b7a4a":"#5a6a85";
+    btn.style.background=on?col:"#fff"; btn.style.color=on?"#fff":col;
+  });
+  renderPbDashboard();
+}
+async function loadPbDashboard(){
+  const list=document.getElementById("pbDashboardList");
+  list.innerHTML=`<div style="text-align:center;color:#888;padding:30px 10px">Loading…</div>`;
+  let { data, error } = await sb.from("quotations").select("id,doc_no,doc_date,cust_name,remarks,net_payable,doc_status").eq("doc_type","PB").order("created_at",{ascending:false}).limit(3000);
+  if(error && isMissingColumnError(error)){
+    ({ data, error } = await sb.from("quotations").select("id,doc_no,doc_date,cust_name,remarks,net_payable").eq("doc_type","PB").order("created_at",{ascending:false}).limit(3000));
+  }
+  if(error){ list.innerHTML=`<div style="text-align:center;color:#c0392b;padding:30px 10px">Error loading Pre-Bills.</div>`; return; }
+  _pbRows=(data||[]).map(q=>({...q, pb:pbParse(q)}));
+  renderPbDashboard();
+}
+function renderPbDashboard(){
+  const list=document.getElementById("pbDashboardList"), sum=document.getElementById("pbDashSummary");
+  const term=(document.getElementById("pbDashSearch")?.value||"").trim().toLowerCase();
+  const base=_pbRows.filter(r=>r.doc_status!=="Cancelled" || pbDashFilter==="all");
+  const filtered=base.filter(r=>(pbDashFilter==="all"?true:pbDashFilter==="billed"?r.pb.billed:!r.pb.billed)
+    && (!term || [r.doc_no,r.cust_name].some(v=>String(v||"").toLowerCase().includes(term))));
+  const inr=n=>"₹ "+(+n||0).toLocaleString("en-IN");
+  const pend=_pbRows.filter(r=>!r.pb.billed && r.doc_status!=="Cancelled"), bill=_pbRows.filter(r=>r.pb.billed);
+  const sumAmt=a=>a.reduce((t,r)=>t+(+r.net_payable||0),0);
+  sum.textContent=`⏳ Pending: ${pend.length} · ${inr(sumAmt(pend))}     ✅ Billed: ${bill.length} · ${inr(sumAmt(bill))}`;
+  if(!filtered.length){ list.innerHTML=`<div style="text-align:center;color:#888;padding:30px 10px">No ${pbDashFilter==="all"?"":pbDashFilter+" "}Pre-Bills found.</div>`; return; }
+  list.innerHTML=`<div style="display:flex;flex-direction:column;gap:9px">`+filtered.map(r=>`
+    <div style="border:1px solid #c5d3e8;border-radius:9px;padding:10px 13px;background:#f8fafd">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+        <span style="font-size:13px;font-weight:800;color:#5b2a86">${pbEsc(r.doc_no)}</span>
+        <span style="font-size:11px;color:#5a6a85">${pbEsc(r.doc_date||"")}</span>
+      </div>
+      <div style="font-size:12.5px;font-weight:700;color:#1a1a2e;margin-top:2px">${pbEsc(r.cust_name||"—")} <span style="font-weight:600;color:#5a6a85">· ${inr(r.net_payable)}</span>${r.doc_status==="Cancelled"?` <span style="color:#c0392b;font-size:11px">· ❌ Cancelled</span>`:""}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px">
+        <span style="font-size:11px;font-weight:700;${r.pb.billed?"color:#1b7a4a":"color:#c0392b"}">${r.pb.billed?("✅ Billed — Ref: "+pbEsc(r.pb.billedRefNo||"—")+" ("+(r.pb.billedDate?new Date(r.pb.billedDate).toLocaleDateString("en-IN"):"—")+")"):"⏳ Pending billing"}</span>
+        <span style="display:flex;gap:6px">
+          <button onclick="reopenQuotation(${r.id})" style="font-size:10.5px;padding:4px 10px;background:#1a3c6e;color:#fff;border:none;border-radius:4px;cursor:pointer">📂 Open</button>
+          <button onclick="markPbBilled(${r.id})" style="font-size:10.5px;padding:4px 10px;background:${r.pb.billed?'#eef3fb':'#1b7a4a'};color:${r.pb.billed?'#1a3c6e':'#fff'};border:${r.pb.billed?'1px solid #c5d3e8':'none'};border-radius:4px;cursor:pointer;font-weight:700">${r.pb.billed?'Change':'✅ Mark Billed'}</button>
+        </span>
+      </div>
+    </div>`).join("")+`</div>`;
+}
+
 /* ===== BULK DISCOUNT EDIT ================================================
    Finds saved Quotation/Proforma/Cash Bill items matching Brand (+ optional
    description / current discount), shows old → new rate and total per
@@ -2854,11 +3104,11 @@ async function bulkDiscFind(){
   const type=document.getElementById("bdType").value, from=document.getElementById("bdFrom").value, to=document.getElementById("bdTo").value;
   const quotedOnly=document.getElementById("bdQuotedOnly").checked;
   const cols="id,doc_type,doc_no,doc_date,cust_name,items,gst_applied,cash_disc_pct,sub_total,net_payable,doc_status,stock_reduced";
-  let qy=sb.from("quotations").select(cols).neq("doc_type","DC").neq("doc_type","IND").neq("doc_type","RET").not("doc_no","ilike","%-CMP-%").order("created_at",{ascending:false}).limit(3000);
+  let qy=sb.from("quotations").select(cols).neq("doc_type","DC").neq("doc_type","PB").neq("doc_type","IND").neq("doc_type","RET").not("doc_no","ilike","%-CMP-%").order("created_at",{ascending:false}).limit(3000);
   if(type!=="ALL") qy=qy.eq("doc_type",type);
   let { data, error } = await qy;
   if(error && isMissingColumnError(error)){
-    let q2=sb.from("quotations").select("id,doc_type,doc_no,doc_date,cust_name,items,gst_applied,cash_disc_pct,sub_total,net_payable").neq("doc_type","DC").neq("doc_type","IND").neq("doc_type","RET").not("doc_no","ilike","%-CMP-%").order("created_at",{ascending:false}).limit(3000);
+    let q2=sb.from("quotations").select("id,doc_type,doc_no,doc_date,cust_name,items,gst_applied,cash_disc_pct,sub_total,net_payable").neq("doc_type","DC").neq("doc_type","PB").neq("doc_type","IND").neq("doc_type","RET").not("doc_no","ilike","%-CMP-%").order("created_at",{ascending:false}).limit(3000);
     if(type!=="ALL") q2=q2.eq("doc_type",type);
     ({ data, error } = await q2);
   }
@@ -2993,9 +3243,9 @@ async function loadQuotDashboard(force){
   document.getElementById("qdFilterBar").style.display="";
   if(force||!_qdLoaded){
     list.innerHTML=`<div style="text-align:center;color:#888;padding:30px 10px">Loading…</div>`;
-    let { data, error } = await sb.from("quotations").select("id,party_id,doc_type,doc_no,doc_date,cust_name,net_payable,doc_status,stock_reduced,created_at").neq("doc_type","DC").neq("doc_type","RET").order("created_at",{ascending:false}).limit(3000);
+    let { data, error } = await sb.from("quotations").select("id,party_id,doc_type,doc_no,doc_date,cust_name,net_payable,doc_status,stock_reduced,created_at").neq("doc_type","DC").neq("doc_type","PB").neq("doc_type","RET").order("created_at",{ascending:false}).limit(3000);
     if(error && isMissingColumnError(error)){
-      ({ data, error } = await sb.from("quotations").select("id,party_id,doc_type,doc_no,doc_date,cust_name,net_payable,created_at").neq("doc_type","DC").neq("doc_type","RET").order("created_at",{ascending:false}).limit(3000));
+      ({ data, error } = await sb.from("quotations").select("id,party_id,doc_type,doc_no,doc_date,cust_name,net_payable,created_at").neq("doc_type","DC").neq("doc_type","PB").neq("doc_type","RET").order("created_at",{ascending:false}).limit(3000));
     }
     if(error){ list.innerHTML=`<div style="text-align:center;color:#c0392b;padding:30px 10px">Error loading quotations.</div>`; return; }
     _qdRows=(data||[]).map(r=>({...r, status:r.doc_status||"Quoted", isCmp:/-CMP-/i.test(r.doc_no||"")}));
@@ -3097,7 +3347,7 @@ let itemSearchTimer = null;
 let itemSearchBrand = "";   // brand chosen in the popup's Brand drop-down ("" = all brands)
 let itemSearchParty = "";   // party (customer) chosen in the popup's Party drop-down ("" = all parties)
 let itemSearchType  = "";   // document type chosen in the popup's Document drop-down ("" = all)
-const ITEM_DOC_LABELS = { QTN:"Quotation", CB:"Cash Bill", PI:"Proforma Invoice", DC:"Delivery Challan", IND:"Indent", RET:"Return" };
+const ITEM_DOC_LABELS = { QTN:"Quotation", CB:"Cash Bill", PI:"Proforma Invoice", DC:"Delivery Challan", PB:"Pre Billing", IND:"Indent", RET:"Return" };
 const itemDocLabel = t => ITEM_DOC_LABELS[t] || t || "Other";
 
 async function openItemSearch(){
@@ -3479,6 +3729,7 @@ function appendSavedItemRow(it){
     const discCellInit=(it.discMode==='net')?'-':it.discount;
     r.innerHTML=`<td></td><td>${it.brand}</td><td class="icode">${escItemCode(it.itemCode)||"-"}</td><td>${it.description}</td><td style="${(it.colour&&it.colour!=='-'&&it.colour!=='—')?getColourStyle(it.colour):''}">${it.colour}</td><td>${it.hsn}</td><td>${it.unit}</td><td>${it.qty}</td><td class="mrpCol">${it.mrp}</td><td class="mrpCol">${discCellInit}</td><td>${it.rate}</td><td class="perMtrCell" style="${it.perMtr&&it.perMtr!=='-'?'':'display:none'}">${it.perMtr}</td><td>${it.amount}</td><td class="no-print"><button class="btn-edit-row" onclick="editRow(this)">✏️ Edit</button><button onclick="delRow(this)">Delete</button></td>`;
   if(it.qtnQty!==undefined&&it.qtnQty!=="") r.dataset.qtnQty=it.qtnQty;
+  if(it.indSupplier) r.dataset.indSupplier=it.indSupplier;
   if(it.srcBill){ r.dataset.srcBill=it.srcBill; r.title="From Cash Bill "+it.srcBill; }
   if(it.retDisc){ r.dataset.retDisc="1"; r.dataset.retDiscAmt=it.retDiscAmt||""; r.style.background="#fff7e6"; r.title="Post-bill discount deducted from this return (not a returned item)"; }
 }
@@ -3536,6 +3787,7 @@ async function reopenQuotation(id){
   }else{
     const statusBox=document.getElementById("dcBillingStatusBox"); if(statusBox) statusBox.style.display="none";
   }
+  if(q.doc_type==="PB") renderPbBillingStatus(q.id, pbParse(q));
   if(typeof updateTCDisplay==="function") updateTCDisplay();
   tbody.innerHTML="";
   (q.items||[]).forEach(it=>appendSavedItemRow(it));
@@ -3547,6 +3799,7 @@ async function reopenQuotation(id){
   }
   closePartyHistory();
   if(document.getElementById("dcDashboardModal")) closeDcDashboard();
+  if(document.getElementById("pbDashboardModal")) closePbDashboard();
   const stockNote=currentStockReduced?` — stock already reduced${currentStockReducedAt?" on "+new Date(currentStockReducedAt).toLocaleDateString("en-IN"):""}${currentStockReducedLocation?" at "+currentStockReducedLocation:""}.`:"";
   document.getElementById("saveStatus").textContent=`Loaded ${q.doc_no} — review, then Print to re-export.${stockNote}`;
   window.scrollTo({top:0,behavior:"smooth"});
@@ -4011,6 +4264,7 @@ const DOC_TYPES={
   CB:{label:"CASH BILL",noLabel:"Cash Bill No",dateLabel:"Cash Bill Date",section:"Cash Bill Details",addTitle:"Add Item",itemsTitle:"Cash Bill Items",prefix:"SSE/CB",storageKey:"SSE_CB",file:"SSE_CashBill"},
   PI:{label:"PROFORMA INVOICE",noLabel:"Proforma No",dateLabel:"Invoice Date",section:"Proforma Details",addTitle:"Add Item to Invoice",itemsTitle:"Invoice Items",prefix:"SSE/PI",storageKey:"SSE_PI",file:"SSE_Proforma"},
   DC:{label:"DELIVERY CHALLAN",noLabel:"DC No",dateLabel:"DC Date",section:"Delivery Challan Details",addTitle:"Add Item to Delivery Challan",itemsTitle:"Delivery Challan Items",prefix:"SSE/DC",storageKey:"SSE_DC",file:"SSE_DeliveryChallan"},
+  PB:{label:"PRE BILLING",noLabel:"Pre-Bill No",dateLabel:"Pre-Bill Date",section:"Pre Billing Details",addTitle:"Add Item to Pre-Bill",itemsTitle:"Pre Billing Items",prefix:"SSE/PB",storageKey:"SSE_PB",file:"SSE_PreBill"},
   IND:{label:"MATERIAL INDENT",noLabel:"Indent No",dateLabel:"Indent Date",section:"Indent Details",addTitle:"Add Item to Indent",itemsTitle:"Indent Items",prefix:"SSE/IND",storageKey:"SSE_IND",file:"SSE_Indent"},
   RET:{label:"CUSTOMER RETURN / CREDIT NOTE",noLabel:"Return No",dateLabel:"Return Date",section:"Return Details",addTitle:"Add Returned Item",itemsTitle:"Returned Items",prefix:"SSE/RET",storageKey:"SSE_RET",file:"SSE_Return"}
 };
@@ -4032,6 +4286,8 @@ function switchDocType(type){
   const dcBox=document.getElementById("dcExtraBox");
   if(dcBox) dcBox.style.display=(type==="DC")?"":"none";
   document.body.classList.toggle("dc-mode", type==="DC");
+  { const pbBox=document.getElementById("pbBillingStatusBox"); if(pbBox && type!=="PB") pbBox.style.display="none"; }
+  { const gb=document.getElementById("indGroupBar"); if(gb) gb.style.display=(type==="IND")?"":"none"; setTimeout(()=>{ try{ indDecorateRows(); }catch(e){} },0); }
   const indBox=document.getElementById("indForBox"); if(indBox) indBox.style.display=(type==="IND")?"":"none";
   if(type!=="IND") resetIndFor();
   const retBox=document.getElementById("retBox"); if(retBox) retBox.style.display=(type==="RET")?"":"none";
@@ -4039,7 +4295,7 @@ function switchDocType(type){
   const wow=document.getElementById("writeOffWrap");
   if(wow){ const on=["QTN","CB","PI"].includes(type); wow.style.display=on?"inline-flex":"none"; if(!on){ const wi=document.getElementById("writeOffInput"); if(wi&&wi.value){ wi.value=""; calc(); } } }
   const rsb=document.getElementById("retStockBtn"), rdb=document.getElementById("reduceStockBtn");
-  if(rsb) rsb.style.display=(type==="RET")?"":"none"; if(rdb) rdb.style.display=(type==="RET")?"none":"";
+  if(rsb) rsb.style.display=(type==="RET")?"":"none"; if(rdb) rdb.style.display=(type==="RET"||type==="PB")?"none":"";
   const cst=document.getElementById("custSectionTitle"); if(cst && (type==="IND" || cst.textContent==="Supplier Details")) cst.textContent=(type==="IND")?"Supplier Details":"Customer Details";
   const phoneLbl=document.getElementById("custPhoneLabel");
   if(phoneLbl) phoneLbl.innerHTML = (type==="CB") ? 'Customer Phone <span style="color:#c0392b">*</span>' : (type==="IND" ? 'Supplier Phone' : 'Customer Phone');
@@ -4313,6 +4569,7 @@ let unitLockedByUser=false; // once the user picks a Unit, nothing auto-changes 
 const brandSel=document.getElementById("brand");
 const itemSel=document.getElementById("item");
 const tbody=document.querySelector("#qt tbody");
+indInitObserver();
 
 brandSel.onchange=()=>{
   itemSel.innerHTML="<option value=''>Select Item</option>";
