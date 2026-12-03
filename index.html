@@ -4756,6 +4756,21 @@ function pickStockLocation(title){
   });
 }
 let _rcv=null;
+/* CABLE / WIRE brand-family match: indents carry only the supplier root ("POLYCAB", "KEI") but the Godown keeps the catalogue line
+   ("KEI IND COPPER", "KEI FLEXI PVC", "POLYCAB IND COPPER" ...). So for cable/wire items match NAME (colour-tolerant) + same brand ROOT word. */
+const _rcIsCable=d=>/CABLE|WIRE|SQMM|\bCORE\b|ARMD|ARMOUR|FLEXIBLE/i.test(String(d||""));
+const _rcRoot=b=>String(b||"").trim().toUpperCase().split(/[\s\-\u2013]+/)[0].replace(/[^A-Z0-9]/g,"");
+const _rcKey=s=>String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+function _rcFamily(inv,it){
+  if(!_rcIsCable(it.desc)) return [];
+  const root=_rcRoot(it.line), nk=_rcKey(it.desc), col=(it.colour&&it.colour!=="-")?_rcKey(it.colour):"";
+  const bare=col&&nk.endsWith(col)?nk.slice(0,-col.length):nk;
+  return inv.filter(i=>{
+    if(root&&_rcRoot(i.brand)!==root) return false;
+    const n=_rcKey(i.name);
+    return n===nk||n===bare||(col&&n===bare+col);
+  });
+}
 const _rcEsc=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 async function openReceive(no){
   const x=_indRows.find(r=>r.no===no); if(!x) return;
@@ -4779,14 +4794,16 @@ async function openReceive(no){
   const rc=x.received||{};
   const rows=(x.items||[]).map((it,k)=>{
     const cand=inv.filter(i=>_nk(i.name)===_nk(it.desc)&&(!it.line||_nb(i.brand)===_nb(it.line)));
-    const m=(cand.length>=1&&new Set(cand.map(c=>_nb(c.brand))).size===1)?cand[0]:null;
+    let m=(cand.length>=1&&new Set(cand.map(c=>_nb(c.brand))).size===1)?cand[0]:null;
+    const fam=m?[]:_rcFamily(inv,it);
+    if(!m&&fam.length===1) m=fam[0];
     const rem=Math.max(0,+(it.qty-(rc[k]||0)).toFixed(2));
-    return {k,it,m,rem,done:rem<=0};
+    return {k,it,m,fam,rem,done:rem<=0};
   });
   _rcv={x,rows,inv,loc,locName};
   const picker=r=>{
     if(r.m||r.done) return "";
-    let pool=inv.filter(i=>!r.it.line||_nb(i.brand)===_nb(r.it.line));
+    let pool=(r.fam&&r.fam.length>1)?r.fam.slice():inv.filter(i=>!r.it.line||_nb(i.brand)===_nb(r.it.line)||(_rcIsCable(r.it.desc)&&_rcRoot(i.brand)===_rcRoot(r.it.line)));
     if(!pool.length) pool=inv;
     pool=pool.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)));
     return '<select id="rc-m-'+r.k+'" style="width:100%;margin-top:4px;font-size:11.5px"><option value="">— name not matched: pick the '+locName+' item —</option><option value="__new__">➕ Not in '+locName+' yet — create this item there</option>'+
