@@ -5858,17 +5858,41 @@ function addItem(){
 }
 
 /* ===== CUSTOM ITEM -> optionally save permanently into the Price List (price_items) ===== */
-let _custPLBusy=false;
+let _custPLBusy=false, _plPickOpen=false;
+function pickBrandForPriceList(name,keys){
+  return new Promise(resolve=>{
+    if(!keys||!keys.length){ resolve(null); return; }
+    _plPickOpen=true;
+    const esc=x=>String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
+    const ov=document.createElement("div"); ov.className="no-print";
+    ov.style.cssText="position:fixed;inset:0;background:rgba(20,20,30,.55);z-index:2100;display:flex;align-items:center;justify-content:center;padding:12px";
+    ov.innerHTML='<div style="background:#fff;border-radius:10px;max-width:420px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.35)">'+
+      '<div style="background:#1a3c6e;color:#fff;padding:11px 15px;font-weight:800;border-radius:10px 10px 0 0">&#10133; ADD TO PRICE LIST?</div>'+
+      '<div style="padding:13px 15px;font-size:12.5px"><div style="margin-bottom:8px">Save <b>'+esc(name)+'</b> permanently in the price list so you can pick it next time?<br><span style="color:#5a6a85">Choose the brand to file it under:</span></div>'+
+      '<select id="plpBrand" style="width:100%;padding:7px;font-size:13px;border:1px solid #c5d3e8;border-radius:6px">'+keys.map(k=>'<option value="'+esc(k)+'">'+esc(k)+'</option>').join("")+'</select></div>'+
+      '<div style="display:flex;gap:8px;padding:0 15px 14px"><button type="button" id="plpNo" style="flex:1;padding:9px;border:1px solid #c5d3e8;background:#fff;border-radius:6px;font-weight:700;cursor:pointer">THIS DOCUMENT ONLY</button><button type="button" id="plpYes" style="flex:1;padding:9px;border:none;background:#1b7a4a;color:#fff;border-radius:6px;font-weight:800;cursor:pointer">ADD TO LIST</button></div></div>';
+    document.body.appendChild(ov);
+    const done=v=>{ ov.remove(); _plPickOpen=false; resolve(v); };
+    ov.querySelector("#plpNo").onclick=()=>done(null);
+    ov.querySelector("#plpYes").onclick=()=>done(ov.querySelector("#plpBrand").value);
+  });
+}
 async function offerAddToPriceList(brandIn,nameIn,rateIn,hsnIn,codeIn,unitIn){
   try{
-    if(_custPLBusy) return;
+    if(_custPLBusy||_plPickOpen) return;
     const brandTxt=(brandIn||"").trim(), name=(nameIn||"").trim();
-    if(!brandTxt||!name||/^(NA|N\/A|LOCAL)$/i.test(brandTxt)) return;           // no real brand -> nothing to file it under
-    const key=Object.keys(items||{}).find(b=>b.trim().toLowerCase()===brandTxt.toLowerCase());
-    if(!key) return;                                                              // brand not in price list -> don't create new brands by accident
+    if(!name) return;
+    /* brand blank / NA / typed differently from the price-list name -> match loosely, else let the user pick the brand (never silently skip) */
+    const _bl=brandTxt.toLowerCase(), _allKeys=Object.keys(items||{});
+    let key=_allKeys.find(b=>b.trim().toLowerCase()===_bl), pickedByUser=false;
+    if(!key){
+      const loose=(_bl&&!/^(na|n\/a|local)$/.test(_bl))?_allKeys.filter(b=>{ const bb=b.trim().toLowerCase(); return bb.includes(_bl)||_bl.includes(bb); }):[];
+      if(loose.length===1) key=loose[0];
+      else{ key=await pickBrandForPriceList(name,loose.length?loose:_allKeys.slice().sort()); if(!key) return; pickedByUser=true; }
+    }
     const exists=(items[key]||[]).some(i=>String(i.name).trim().toLowerCase()===name.toLowerCase());
     if(exists) return;                                                            // already in the price list
-    if(!confirm('Add "'+name+'" to the '+key+' price list permanently?\n\nOK = save it so you can pick it from the Item list next time.\nCancel = use it in this document only.')) return;
+    if(!pickedByUser && !confirm('Add "'+name+'" to the '+key+' price list permanently?\n\nOK = save it so you can pick it from the Item list next time.\nCancel = use it in this document only.')) return;
     const mrpStr=prompt('MRP / list price to store for "'+name+'" ('+key+'):',String(+(+rateIn||0).toFixed(2)));
     if(mrpStr===null) return;
     const mrpVal=parseFloat(mrpStr)||0;
