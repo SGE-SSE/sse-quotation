@@ -2558,6 +2558,45 @@ function cbUnpack(q){
 // to replace it in place (same doc_no, no new serial consumed) or save the
 // edits as a separate new document (fresh serial) — never silently does
 // either one.
+/* PRE-SAVE REVIEW POP-UP (Quotation / Cash Bill / Proforma): shows the key figures + warnings, user confirms before saving */
+function reviewBeforeSave(){
+  return new Promise(resolve=>{
+    if(!["QTN","CB","PI"].includes(currentDocType)){ resolve(true); return; }
+    const esc=x=>String(x==null?"":x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    const warns=[];
+    [...tbody.rows].forEach((r,i)=>{
+      const desc=(r.cells[3].innerText||"").trim(), brand=r.dataset.brand||r.cells[1].innerText;
+      const rate=parseFloat(r.cells[10].innerText), qty=parseFloat(r.cells[7].innerText), mrpV=parseFloat(r.dataset.mrpRaw);
+      if(isNaN(rate)||rate<=0) warns.push("#"+(i+1)+" "+desc+" - rate is zero / missing");
+      if(isNaN(qty)||qty<=0) warns.push("#"+(i+1)+" "+desc+" - qty is zero / missing");
+      if(cfIsCopperFlexible(brand,desc)&&mrpV>0&&!isNaN(rate)){
+        const eff=(mrpV-rate)/mrpV*100;
+        if(eff>CF_MAX_DISC+0.005) warns.push("#"+(i+1)+" "+desc+" - copper flexible discount "+eff.toFixed(2)+"% (max "+CF_MAX_DISC+"%)");
+      }
+    });
+    const cashPct=parseFloat(document.getElementById("cashDiscPct")?.value)||0;
+    const row=(k,v,b)=>'<tr><td style="padding:5px 8px;color:#5a6a85;border-bottom:1px solid #e3eaf5">'+k+'</td><td style="padding:5px 8px;text-align:right;border-bottom:1px solid #e3eaf5;'+(b?'font-weight:800;color:#1b7a4a;font-size:14px':'font-weight:600')+'">'+v+'</td></tr>';
+    const ov=document.createElement("div");
+    ov.className="no-print";
+    ov.style.cssText="position:fixed;inset:0;background:rgba(20,20,30,.55);z-index:2000;display:flex;align-items:center;justify-content:center;padding:12px";
+    ov.innerHTML='<div style="background:#fff;border-radius:10px;max-width:440px;width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 10px 40px rgba(0,0,0,.35);font-family:inherit">'+
+      '<div style="background:#1a3c6e;color:#fff;padding:12px 16px;font-weight:800;font-size:15px;border-radius:10px 10px 0 0">&#128221; CHECK BEFORE SAVING</div>'+
+      '<div style="padding:12px 16px"><table style="width:100%;border-collapse:collapse;font-size:12.5px">'+
+      row("Doc No.",esc(qno.value))+row("Customer",esc(custName.value.trim()))+row("Items",tbody.rows.length)+
+      row("Sub Total","&#8377; "+esc(sub.innerText))+
+      (cashPct>0?row("Cash Discount ("+cashPct+"%)",esc(document.getElementById("cashDiscAmt").innerText)):"")+
+      row("GST 18%",gstToggle.checked?"&#8377; "+esc(gst.innerText):"Not applied")+
+      row("Net Payable",esc(document.getElementById("netPayable").innerText),true)+'</table>'+
+      (warns.length?'<div style="margin-top:10px;padding:8px 10px;background:#fdecea;border:1px solid #e3a59d;border-radius:6px;color:#a93226;font-size:12px"><b>&#9888; PLEASE CHECK:</b><br>'+warns.map(esc).join("<br>")+'</div>':'')+
+      '</div><div style="display:flex;gap:8px;padding:0 16px 14px"><button type="button" id="rbsNo" style="flex:1;padding:9px;border:1px solid #c5d3e8;background:#fff;border-radius:6px;font-weight:700;cursor:pointer">&#8592; GO BACK</button>'+
+      '<button type="button" id="rbsYes" style="flex:1;padding:9px;border:none;background:'+(warns.length?'#c0392b':'#1b7a4a')+';color:#fff;border-radius:6px;font-weight:800;cursor:pointer">&#128190; '+(warns.length?'SAVE ANYWAY':'YES, SAVE')+'</button></div></div>';
+    document.body.appendChild(ov);
+    const done=v=>{ ov.remove(); resolve(v); };
+    ov.querySelector("#rbsNo").onclick=()=>done(false);
+    ov.querySelector("#rbsYes").onclick=()=>done(true);
+    ov.querySelector("#rbsYes").focus();
+  });
+}
 async function saveQuotation(){
   if(!custName.value.trim()){ alert("Please enter a Customer Name before saving."); return; }
   if(currentDocType==="CB" && !document.getElementById("custPhone")?.value.trim()){
@@ -2587,6 +2626,7 @@ async function saveQuotation(){
     }
   }
   if(!tbody.rows.length){ alert("Add at least one item before saving."); return; }
+  if(!(await reviewBeforeSave())) return;
   if(currentQuotationId){
     document.getElementById("saveChoiceDocNo").textContent=qno.value||"";
     document.getElementById("saveChoiceModal").style.display="flex";
