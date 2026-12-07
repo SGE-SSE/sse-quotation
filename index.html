@@ -2581,7 +2581,16 @@ function reviewBeforeSave(){
     ov.style.cssText="position:fixed;inset:0;background:rgba(20,20,30,.55);z-index:2000;display:flex;align-items:center;justify-content:center;padding:12px";
     ov.innerHTML='<div style="background:#fff;border-radius:10px;max-width:440px;width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 10px 40px rgba(0,0,0,.35);font-family:inherit">'+
       '<div style="background:#1a3c6e;color:#fff;padding:12px 16px;font-weight:800;font-size:15px;border-radius:10px 10px 0 0">&#128221; CHECK BEFORE SAVING</div>'+
-      '<div style="padding:12px 16px"><table style="width:100%;border-collapse:collapse;font-size:12.5px">'+
+      '<div style="padding:12px 16px">'+
+      '<div style="margin-bottom:10px;padding:8px 10px;background:#fff7e6;border:1px solid #f0c060;border-radius:7px">'+
+        '<div style="font-weight:800;color:#1a3c6e;font-size:12px;margin-bottom:5px">&#128179; PAYMENT TERMS (you can change here)</div>'+
+        '<select id="rbsPay" style="width:100%;font-size:13px;padding:6px;border:1px solid #c5d3e8;border-radius:5px"><option value="AGAINST DELIVERY">Against Delivery</option><option value="100% ADVANCE">100% Advance</option><option value="PARTIAL ADVANCE">Partial Advance</option><option value="PDC">PDC (Post Dated Cheque)</option></select>'+
+        '<div id="rbsAdv" style="display:none;margin-top:6px;font-size:12px;gap:6px;align-items:center;flex-wrap:wrap">Advance % <input type="number" id="rbsAdvPct" min="1" max="99" step="1" placeholder="e.g. 30" style="width:65px;padding:5px;border:1px solid #c5d3e8;border-radius:5px"> Remaining <select id="rbsRem" style="padding:5px;border:1px solid #c5d3e8;border-radius:5px"><option value="AGAINST DELIVERY">Against Delivery</option><option value="PDC">PDC (Post Dated Cheque)</option></select></div>'+
+        '<div id="rbsDays" style="display:none;margin-top:6px;font-size:12px;align-items:center;gap:6px">PDC Days <input type="number" id="rbsDaysIn" min="1" max="365" placeholder="e.g. 30" style="width:70px;padding:5px;border:1px solid #c5d3e8;border-radius:5px"></div>'+
+        '<div id="rbsPayShow" style="margin-top:7px;font-weight:800;color:#1b7a4a;font-size:13px"></div>'+
+        '<div id="rbsPayWarn" style="margin-top:4px;font-size:11.5px;color:#a93226;font-weight:700"></div>'+
+      '</div>'+
+      '<table style="width:100%;border-collapse:collapse;font-size:12.5px">'+
       row("Doc No.",esc(qno.value))+row("Customer",esc(custName.value.trim()))+row("Items",tbody.rows.length)+
       row("Sub Total","&#8377; "+esc(sub.innerText))+
       (cashPct>0?row("Cash Discount ("+cashPct+"%)",esc(document.getElementById("cashDiscAmt").innerText)):"")+
@@ -2591,6 +2600,24 @@ function reviewBeforeSave(){
       '</div><div style="display:flex;gap:8px;padding:0 16px 14px"><button type="button" id="rbsNo" style="flex:1;padding:9px;border:1px solid #c5d3e8;background:#fff;border-radius:6px;font-weight:700;cursor:pointer">&#8592; GO BACK</button>'+
       '<button type="button" id="rbsYes" style="flex:1;padding:9px;border:none;background:'+(warns.length?'#c0392b':'#1b7a4a')+';color:#fff;border-radius:6px;font-weight:800;cursor:pointer">&#128190; '+(warns.length?'SAVE ANYWAY':'YES, SAVE')+'</button></div></div>';
     document.body.appendChild(ov);
+    const q=id=>ov.querySelector("#"+id), g=id=>document.getElementById(id);
+    q("rbsPay").value=g("payTermSelect").value; q("rbsAdvPct").value=g("advancePct").value; q("rbsRem").value=g("remainTermSelect").value; q("rbsDaysIn").value=g("pdcDays").value;
+    const refreshPay=()=>{
+      const v=q("rbsPay").value, partial=(v==="PARTIAL ADVANCE");
+      q("rbsAdv").style.display=partial?"flex":"none";
+      q("rbsDays").style.display=(v==="PDC"||(partial&&q("rbsRem").value==="PDC"))?"flex":"none";
+      g("payTermSelect").value=v; g("advancePct").value=q("rbsAdvPct").value; g("remainTermSelect").value=q("rbsRem").value; g("pdcDays").value=q("rbsDaysIn").value;
+      handlePayTermChange();
+      const txt=(g("tcBottomPayment").innerText||"").trim();
+      q("rbsPayShow").textContent=txt;
+      const w=[];
+      if(/enter %/i.test(txt)) w.push("Advance % is not entered");
+      if(/^PDC \(POST DATED CHEQUE\)$|% PDC \(POST DATED CHEQUE\)$/i.test(txt)) w.push("PDC days are not entered");
+      q("rbsPayWarn").innerHTML=w.length?"&#9888; "+w.join(" &middot; "):"";
+    };
+    ["rbsPay","rbsRem"].forEach(id=>q(id).onchange=refreshPay);
+    ["rbsAdvPct","rbsDaysIn"].forEach(id=>q(id).oninput=refreshPay);
+    refreshPay();
     const done=v=>{ ov.remove(); resolve(v); };
     ov.querySelector("#rbsNo").onclick=()=>done(false);
     ov.querySelector("#rbsYes").onclick=()=>done(true);
