@@ -518,7 +518,7 @@ setFirm(currentFirm);
   <th>S.No</th><th>Brand</th><th>Item Code</th><th>Description</th><th>Colour</th><th>HSN Code</th>
   <th>Unit</th><th>Qty</th><th class="mrpCol">MRP</th><th class="mrpCol">Disc%</th>
   <th>Net Rate</th><th id="perMtrHeader" style="display:none">Per Mtr Rate</th>
-  <th>Amount</th><th class="no-print">Action</th>
+  <th>Amount</th><th class="no-print">Action</th><th id="cdRateHeader" style="display:none">After CD Rate</th>
 </tr>
 </thead>
 <tbody></tbody>
@@ -6160,6 +6160,19 @@ function calc(){
   const cashDiscRow=document.getElementById("cashDiscRow"),taxableRow=document.getElementById("taxableRow");
   if(cashPct>0){ document.getElementById("cashDiscAmt").innerText="- "+cashAmt.toFixed(2); document.getElementById("taxableAmt").innerText=taxable.toFixed(2); const cashDiscLabel=document.getElementById("cashDiscLabel"); if(cashDiscLabel) cashDiscLabel.innerText="Cash Discount ("+cashPct+"%)"; if(cashDiscRow) cashDiscRow.style.display=""; if(taxableRow) taxableRow.style.display=""; }
   else{ if(cashDiscRow) cashDiscRow.style.display="none"; if(taxableRow) taxableRow.style.display="none"; }
+  /* AFTER-CD RATE column: each item's Net Rate less the Cash Discount %, shown beside the original rate (for Tally entry) */
+  (function(){
+    const cdHead=document.getElementById("cdRateHeader");
+    const showCd=cashPct>0 && currentDocType!=="IND" && currentDocType!=="DC";
+    if(cdHead) cdHead.style.display=showCd?"":"none";
+    [...tbody.rows].forEach(r=>{
+      let c=r.querySelector(".cdRateCell");
+      if(!showCd){ if(c) c.remove(); return; }
+      if(!c){ c=r.insertCell(-1); c.className="cdRateCell"; c.style.cssText="font-weight:700;color:#1b7a4a"; }
+      const rate=parseFloat(r.cells[10].innerText);
+      c.innerText=isNaN(rate)?"-":(rate*(1-cashPct/100)).toFixed(2);
+    });
+  })();
   gst.innerText=gstToggle.checked?(taxable*0.18).toFixed(2):"0.00";
   const grandTotal=taxable+(+gst.innerText);
   gt.innerText=grandTotal.toFixed(2);
@@ -6401,7 +6414,9 @@ function exportExcel(){
   const remarksTxt=document.getElementById("remarksInput")?.value.trim()||"";
   const custAttnVal=document.getElementById("custAttn")?.value.trim()||"";
   let data=[[firmName()],[],["Quotation No",qno.value,"Date",qdate.value],["Customer",custName.value,"GSTIN",custGST.value],["Kind Attn",custAttnVal],[],["S.No","Brand","Item Code","Description","Colour","HSN Code","Unit","Qty","MRP","Disc%","Net Rate","Per Mtr Rate","Amount"]];
-  [...tbody.rows].forEach(r=>data.push([...r.cells].slice(0,13).map(c=>c.innerText)));
+  const _cdOn=(parseFloat(document.getElementById("cashDiscPct")?.value)||0)>0;
+  if(_cdOn) data[data.length-1].push("After CD Rate");
+  [...tbody.rows].forEach(r=>{ const row=[...r.cells].slice(0,13).map(c=>c.innerText); if(_cdOn) row.push(r.querySelector(".cdRateCell")?.innerText||""); data.push(row); });
   data.push(...indWireExcelRows());
   data.push([]);
   data.push(["","","","","","","","","","","","Sub Total",sub.innerText]);
