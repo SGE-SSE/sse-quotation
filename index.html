@@ -5715,6 +5715,20 @@ function clearColour(){ selectedColour=""; document.querySelectorAll(".clr-btn")
 function getSelectedColour(){ if(document.getElementById("clr-CUSTOM").classList.contains("active")) return document.getElementById("customColourInput").value.trim().toUpperCase()||""; return selectedColour; }
 function getColourStyle(colour){ const map={'RED':'background:#ffcdd2 !important;color:#b71c1c !important;font-weight:700','YELLOW':'background:#fff59d !important;color:#e65100 !important;font-weight:700','BLUE':'background:#bbdefb !important;color:#0d47a1 !important;font-weight:700','BLACK':'background:#cfcfcf !important;color:#000000 !important;font-weight:700','GREEN':'background:#c8e6c9 !important;color:#1b5e20 !important;font-weight:700'}; return map[colour.toUpperCase()]||'background:#e1bee7 !important;color:#4a148c !important;font-weight:700'; }
 
+/* COPPER FLEXIBLE: max discount allowed is 62% - anything above needs the user's confirmation (intimation) */
+const CF_MAX_DISC=62;
+function cfIsCopperFlexible(brand,desc){
+  const t=(String(brand||"")+" "+String(desc||"")).toUpperCase();
+  return /FLEXIBLE|\bFLEXI\b/.test(t) && !/\bALU/.test(t);
+}
+function cfOverCapConfirm(brand,desc,mrpV,rateV){
+  if(!cfIsCopperFlexible(brand,desc)) return true;
+  mrpV=parseFloat(mrpV); rateV=parseFloat(rateV);
+  if(!(mrpV>0)||isNaN(rateV)) return true;
+  const eff=(mrpV-rateV)/mrpV*100;
+  if(eff<=CF_MAX_DISC+0.005) return true;
+  return confirm("COPPER FLEXIBLE - MAX DISCOUNT ALLOWED IS "+CF_MAX_DISC+"%.\n\n"+String(desc||"").trim()+"\nDiscount now: "+eff.toFixed(2)+"%\n\nHas this higher discount been intimated / approved?\nOK = continue    Cancel = go back and change it");
+}
 function addItem(){
   if(!itemSel.value||!brandSel.value) return;
   const coilMRP=+mrp.value; let perMtrRate="-",displayUnit,displayMRP,description,showPerMtr=false,finalRate,finalQty=+qty.value;
@@ -5753,6 +5767,7 @@ function addItem(){
   const selectedItemObj=(items[brand]||[]).find(i=>i.name===itemName);
   const hsn=(selectedItemObj&&selectedItemObj.hsn)?selectedItemObj.hsn:getHSN(brand,itemName);
   const _selOpt=itemSel.options[itemSel.selectedIndex]; const _codeObj=(items[(_selOpt&&_selOpt.dataset&&_selOpt.dataset.brand)||brand]||[]).find(i=>i.name===itemName); const itemCodeVal=escItemCode((_codeObj&&_codeObj.itemCode)||(selectedItemObj&&selectedItemObj.itemCode)||"")||"-";
+  if(!cfOverCapConfirm(brand,itemName,displayMRP,finalRate)) return;
   const amt=finalRate*finalQty;
   const r=tbody.insertRow();
   r.dataset.coilLen=(isWireItem&&len>0)?len:'';
@@ -5875,6 +5890,7 @@ function saveEditRow(){
   const netMode=!!modal._netMode && document.getElementById("editDisc").value===''; // belt-and-braces: never save as Net mode if a % was actually typed
   const typedRate=parseFloat(document.getElementById("editRate").value);
   let rate=(!netMode&&!isNaN(mrpV)&&mrpV>0&&!isNaN(discV))?mrpV-mrpV*discV/100:(!isNaN(typedRate)?typedRate:0);
+  if(!cfOverCapConfirm(document.getElementById("editBrand").value,document.getElementById("editDescription").value,mrpV,rate)) return;
   const colourVal=document.getElementById("editColour").value.trim().toUpperCase(),colourStyle=colourVal?getColourStyle(colourVal):"";
   cells[1].innerText=document.getElementById("editBrand").value.trim()||cells[1].innerText;
   cells[2].innerText=document.getElementById("editItemCode").value.trim()||'-';
@@ -5986,6 +6002,8 @@ function bulkRowSummary(){
 function bulkRowApply(){
   const newD=parseFloat(document.getElementById("brNew").value);
   const sel=_brRows.filter(x=>x.on&&x.changes); if(!sel.length||isNaN(newD)) return;
+  const _cfBad=sel.filter(x=>cfIsCopperFlexible(x.r.dataset.brand||x.r.cells[1].innerText,x.r.cells[3].innerText)&&newD>CF_MAX_DISC+0.005);
+  if(_cfBad.length && !confirm("COPPER FLEXIBLE - MAX DISCOUNT ALLOWED IS "+CF_MAX_DISC+"%.\n\n"+_cfBad.length+" copper flexible item(s) would go to "+newD+"%.\n\nHas this higher discount been intimated / approved?\nOK = continue    Cancel = go back")) return;
   _brUndo=sel.map(x=>{ const r=x.r; return { r, discRaw:r.dataset.discRaw, discMode:r.dataset.discMode, c:[9,10,11,12].map(i=>r.cells[i].innerText) }; });
   sel.forEach(x=>{
     const r=x.r, cells=r.cells, rate=+(x.mrp-x.mrp*newD/100).toFixed(2);
