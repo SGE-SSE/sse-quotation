@@ -1346,6 +1346,7 @@ const INV_SUPABASE_URL = "https://ibawonlchzxmocoxkirz.supabase.co";
 const INV_SUPABASE_KEY = "sb_publishable_j3BvHCejXy9hOnlB0EpcSw_6nJM5N-l";
 const invSb = window.supabase.createClient(INV_SUPABASE_URL, INV_SUPABASE_KEY);
 
+let inventoryList = [];
 let inventoryMap = {};       // normKey(brand,name) -> {stock, unit, byLoc:{GODOWN:x,OFFICE:y}}
 let inventoryLoaded = false;
 let lastShortfalls = [];     // populated after each save, used by the indent PDF button
@@ -1456,9 +1457,11 @@ async function loadInventoryStock(){
       from+=pageSize;
     }
     inventoryMap = {};
+    inventoryList = [];
     const _seenIds=new Set();
     (data||[]).forEach(i=>{
       if(i.id!=null){ if(_seenIds.has(i.id)) return; _seenIds.add(i.id); }
+      inventoryList.push({id:i.id,brand:i.brand||"",name:i.name||"",unit:i.unit||"",loc:String(i.location||"GODOWN").trim().toUpperCase(),stock:Math.max(0,parseFloat(i.stock)||0)});
       const k=normKey(i.brand,i.name);
       if(!inventoryMap[k]) inventoryMap[k]={stock:0,unit:i.unit||"",byLoc:{},ids:{}};
       if(i.id!=null) inventoryMap[k].ids[String(i.location||"GODOWN").trim().toUpperCase()]=i.id;
@@ -1483,8 +1486,60 @@ async function loadInventoryStock(){
    could get shown as if it belonged to the brand you actually picked
    (e.g. ANCHOR PENTA), since plate/switch stock is brand-specific here.
    Fixed: no match unless brand AND name both agree. */
-function findInventoryMatch(brand,name){
-  return inventoryMap[normKey(brand,name)] || null;
+/* WIRE / CABLE colour + brand-family match.
+   Inventory keeps wires as separate colour items (e.g. brand "POLYCAB IND COPPER", name "6SQMM 200MTR IND COPPER WIRE RED")
+   while the quotation uses brand "POLYCAB - IND COPPER WIRE", the plain item name, and the colour as a separate field.
+   So for wires/cables: same brand ROOT word + same SQMM + same MTR + same IND COPPER/FR/LF type + same colour. */
+const _INV_COLOURS=['RED','YELLOW','GREEN','BLUE','BLACK','WHITE','GREY','ORANGE','BROWN','PINK','VIOLET','CUSTOM'];
+function _invRoot(b){ return String(b||"").trim().toUpperCase().split(/[\s\-\u2013]+/)[0].replace(/[^A-Z0-9]/g,""); }
+function _invIsCable(n){ return /CABLE|WIRE|SQMM/i.test(String(n||"")); }
+function _invSpec(brand,name){
+  const u=String(name||"").toUpperCase(), all=u+" "+String(brand||"").toUpperCase();
+  const sq=(u.match(/(\d+(?:\.\d+)?)\s*SQMM/)||[])[1]||"", mt=(u.match(/(\d{2,4})\s*MTR/)||[])[1]||"";
+  return {sq,mt,ind:/IND\s*COPPER/.test(all),frls:/\bFRLS\b/.test(u),lf:/\bLF\b/.test(u),fr:/\bFR\b/.test(u),
+          col:(_INV_COLOURS.find(c=>new RegExp("\\s"+c+"$").test(u))||"")};
+}
+function _invFamily(brand,name,colour){
+  if(!_invIsCable(name)||!inventoryList.length) return null;
+  const q=_invSpec(brand,name), root=_invRoot(brand), want=String(colour||"").trim().toUpperCase();
+  const nk=normStr(name);
+  const hits=inventoryList.filter(i=>{
+    if(root&&_invRoot(i.brand)!==root) return false;
+    const c=_invSpec(i.brand,i.name);
+    if(q.sq){ if(c.sq!==q.sq) return false; } else if(!normStr(i.name).startsWith(nk)) return false;
+    if(q.mt&&c.mt!==q.mt) return false;
+    if(q.ind!==c.ind||q.frls!==c.frls||q.lf!==c.lf||q.fr!==c.fr) return false;
+    if(want){ if(c.col!==want&&!String(i.name).toUpperCase().endsWith(" "+want)) return false; }
+    return true;
+  });
+  if(!hits.length) return null;
+  const rec={stock:0,unit:hits[0].unit||"",byLoc:{},ids:{},family:true};
+  hits.forEach(h=>{ rec.stock+=h.stock; rec.byLoc[h.loc]=(rec.byLoc[h.loc]||0)+h.stock; });
+  // ids only when every hit is the same item (one per location) — never guess between different colours
+  if(new Set(hits.map(h=>normStr(h.name))).size===1) hits.forEach(h=>{ if(h.id!=null&&!rec.ids[h.loc]) rec.ids[h.loc]=h.id; });
+  return rec;
+}
+function findInventoryMatch(brand,name,colour){
+  const col=String(colour||"").trim().toUpperCase();
+  if(col&&col!=="-"&&col!=="\u2014"){
+    const m1=inventoryMap[normKey(brand,String(name||"").trim()+" "+col)];
+    if(m1) return m1;
+    const f1=_invFamily(brand,name,col);
+    if(f1) return f1;
+    const anyCol=_invFamily(brand,name,"");
+    if(anyCol&&inventoryList.some(i=>_invRoot(i.brand)===_invRoot(brand)&&_invIsCable(i.name)&&_invSpec(i.brand,i.name).col&&_invSpec(i.brand,i.name).sq===_invSpec(brand,name).sq&&_invSpec(i.brand,i.name).mt===_invSpec(brand,name).mt)){
+      return {stock:0,unit:anyCol.unit||"",byLoc:{},ids:{},family:true};
+    }
+  }
+  return inventoryMap[normKey(brand,name)] || ((col&&col!=="-"&&col!=="\u2014")?null:_invFamily(brand,name,"")) || null;
+}
+/* Quotation qty -> inventory unit (wire sold in MTRS but stocked in Coils, and the reverse) */
+function invQtyFor(qty,reqUnit,invUnit,coilLen){
+  const ru=String(reqUnit||"").trim().toUpperCase(), iu=String(invUnit||"").trim().toLowerCase();
+  const len=+coilLen||0; if(!len) return qty;
+  if(/^coil/.test(iu)&&/^MTR|^METER/.test(ru)) return +(qty/len).toFixed(4);
+  if(/^meter|^mtr/.test(iu)&&/^COIL/.test(ru)) return +(qty*len).toFixed(4);
+  return qty;
 }
 
 function updateStockBadge(){
@@ -1493,11 +1548,16 @@ function updateStockBadge(){
   if(!brandSel.value||!itemSel.value){ badge.textContent=""; return; }
   if(!inventoryLoaded){ badge.textContent="Stock: checking…"; badge.style.color="#888"; return; }
   const itemName=itemSel.options[itemSel.selectedIndex].text.trim();
-  const match=findInventoryMatch(brandSel.value,itemName);
-  const reqQty=+qty.value||0;
+  const colourSel=(typeof getSelectedColour==="function")?getSelectedColour():"";
+  const match=findInventoryMatch(brandSel.value,itemName,colourSel);
+  let reqQty=+qty.value||0;
   if(!match){ badge.textContent="Stock: not tracked in inventory"; badge.style.color="#888"; return; }
+  reqQty=invQtyFor(reqQty,(typeof getUnitVal==="function"?getUnitVal("unit"):""),match.unit,(+(document.getElementById("coilLen")||{}).value)||(typeof getCoilLength==="function"?getCoilLength(itemName):0));
   const short=reqQty>match.stock;
-  badge.textContent="Stock available: "+match.stock+" "+(match.unit||"")+(short?"  ⚠ short by "+(+(reqQty-match.stock).toFixed(2)):"  ✓ in stock");
+  const _noCol=match.family&&_invIsCable(itemName)&&!colourSel&&Object.keys(match.byLoc).length>=0&&_invSpec(brandSel.value,itemName).col===""&&inventoryList.some(i=>_invRoot(i.brand)===_invRoot(brandSel.value)&&_invSpec(i.brand,i.name).col&&_invSpec(i.brand,i.name).sq===_invSpec(brandSel.value,itemName).sq);
+  const _locs=Object.entries(match.byLoc||{}).filter(([l,v])=>v>0);
+  const _locTxt=(_locs.length>1||(_locs.length===1&&_locs[0][0]!=="GODOWN"))?"  ["+_locs.map(([l,v])=>l.charAt(0)+l.slice(1).toLowerCase()+" "+(+v.toFixed(2))).join(" · ")+"]":"";
+  badge.textContent="Stock available: "+(+match.stock.toFixed(2))+" "+(match.unit||"")+_locTxt+(colourSel?" ("+colourSel+")":(_noCol?" (all colours — pick colour)":""))+(short?"  ⚠ short by "+(+(reqQty-match.stock).toFixed(2)):"  ✓ in stock");
   badge.style.color=short?"#c62828":"#2e7d32";
 }
 
@@ -1519,13 +1579,14 @@ function computeShortfalls(){
     const unit=cells[6].innerText.trim();
     const qtyReq=parseFloat(cells[7].innerText)||0;
     if(!qtyReq) return;
-    const match=findInventoryMatch(brand,desc);
+    const match=findInventoryMatch(brand,desc,colour);
     if(!match){
       if(inventoryLoaded) untracked.push({brand,itemCode,desc,colour,unit,qtyReq});
       return;
     }
-    if(qtyReq>match.stock+1e-9){
-      shortfalls.push({brand,itemCode,desc,colour,unit,qtyReq,available:match.stock,shortQty:+(qtyReq-match.stock).toFixed(2)});
+    const qtyInv=invQtyFor(qtyReq,unit,match.unit,r.dataset.coilLen);
+    if(qtyInv>match.stock+1e-9){
+      shortfalls.push({brand,itemCode,desc,colour,unit:match.unit||unit,qtyReq:qtyInv,available:match.stock,shortQty:+(qtyInv-match.stock).toFixed(2)});
     }
   });
   return {shortfalls,untracked};
@@ -1559,7 +1620,7 @@ function guessInventoryCategory(name){
 async function autoAddUntrackedToInventory(untracked){
   const added=[];
   for(const u of untracked){
-    if(findInventoryMatch(u.brand,u.desc)) continue; // re-check right before inserting — belt and suspenders
+    if(findInventoryMatch(u.brand,u.desc,u.colour)) continue; // re-check right before inserting — belt and suspenders
     try{
       const unit=mapUnitToInventory(u.unit);
       const payload={ name:u.desc, category:guessInventoryCategory(u.desc), unit, opening_stock:0, min_stock:0, brand:u.brand||"", location:"GODOWN" };
@@ -1671,7 +1732,8 @@ function collectRowsForReduce(){
     const desc=cells[3].innerText.trim();
     const qty=parseFloat(cells[7].innerText)||0;
     if(!qty) return;
-    rows.push({brand,desc,qty});
+    const _c=(cells[4].innerText||"").trim(), colour=(_c&&_c!=="-"&&_c!=="\u2014")?_c:"";
+    rows.push({brand,desc,qty,colour,unit:(cells[6].innerText||"").trim(),coilLen:r.dataset.coilLen||""});
   });
   return rows;
 }
@@ -1681,7 +1743,7 @@ async function findInventoryItemId(brand,name){
      with the wrong item id would deduct from a different brand's stock
      entirely, so an unmatched item must come back null (and get
      reported as "untracked") rather than guessing. */
-  const m=findInventoryMatch(brand,name);
+  const m=findInventoryMatch(brand,name,arguments[3]);
   if(m && m.ids){
     const L=String(arguments[2]||"").trim().toUpperCase();
     if(L && m.ids[L]) return m.ids[L];
@@ -1731,7 +1793,7 @@ async function addReturnToStock(btn){
   const plan=[], problems=[];
   for(const r of rows){
     let id=null;
-    try{ id=await findInventoryItemId(r.brand,r.desc,location); }catch(e){ problems.push(r.desc+" — "+(e.message||e)); continue; }
+    try{ id=await findInventoryItemId(r.brand,r.desc,location,r.colour); }catch(e){ problems.push(r.desc+" — "+(e.message||e)); continue; }
     if(!id){ problems.push(r.desc+" ("+(r.brand||"no brand")+") — not found in Inventory at "+location); continue; }
     plan.push({...r,id});
   }
@@ -1802,8 +1864,9 @@ async function reduceStockFromQuotation(btn){
 
   const problems=[], plan=[];
   rows.forEach(r=>{
-    const match=findInventoryMatch(r.brand,r.desc);
+    const match=findInventoryMatch(r.brand,r.desc,r.colour);
     const available=match ? (match.byLoc[location]||0) : 0;
+    if(match) r.qty=invQtyFor(r.qty,r.unit,match.unit,r.coilLen);
     if(!match || available<=0){
       problems.push(r.desc+" ("+(r.brand||"no brand")+") — not tracked at "+location);
       return;
@@ -1828,7 +1891,7 @@ async function reduceStockFromQuotation(btn){
   try{
     for(const r of plan){
       try{
-        const itemId=await findInventoryItemId(r.brand,r.desc,location);
+        const itemId=await findInventoryItemId(r.brand,r.desc,location,r.colour);
         if(!itemId){ failed.push(r.desc+" — item id not found"); continue; }
         await insertStockMovementOut(itemId,location,r.qty,outNote,{date:outDate,customer:outCust});
         done++;
@@ -5777,8 +5840,8 @@ function getHSN(brand,itemName){
 }
 
 let selectedColour="";
-function selectColour(colour){ if(selectedColour===colour&&colour!=='CUSTOM'){clearColour();return;} selectedColour=colour; document.querySelectorAll(".clr-btn").forEach(b=>b.classList.remove("active")); document.getElementById("clr-"+colour).classList.add("active"); const ci=document.getElementById("customColourInput"); if(colour==='CUSTOM'){ci.style.display="inline-block";ci.focus();selectedColour=ci.value.toUpperCase()||"";}else{ci.style.display="none";document.getElementById("selectedColourDisplay").innerText=colour;} }
-function clearColour(){ selectedColour=""; document.querySelectorAll(".clr-btn").forEach(b=>b.classList.remove("active")); document.getElementById("customColourInput").style.display="none"; document.getElementById("customColourInput").value=""; document.getElementById("selectedColourDisplay").innerText="—"; }
+function selectColour(colour){ if(selectedColour===colour&&colour!=='CUSTOM'){clearColour();return;} selectedColour=colour; document.querySelectorAll(".clr-btn").forEach(b=>b.classList.remove("active")); document.getElementById("clr-"+colour).classList.add("active"); const ci=document.getElementById("customColourInput"); if(colour==='CUSTOM'){ci.style.display="inline-block";ci.focus();selectedColour=ci.value.toUpperCase()||"";}else{ci.style.display="none";document.getElementById("selectedColourDisplay").innerText=colour;}  try{updateStockBadge();}catch(e){} }
+function clearColour(){ selectedColour=""; document.querySelectorAll(".clr-btn").forEach(b=>b.classList.remove("active")); document.getElementById("customColourInput").style.display="none"; document.getElementById("customColourInput").value=""; document.getElementById("selectedColourDisplay").innerText="—";  try{updateStockBadge();}catch(e){} }
 function getSelectedColour(){ if(document.getElementById("clr-CUSTOM").classList.contains("active")) return document.getElementById("customColourInput").value.trim().toUpperCase()||""; return selectedColour; }
 function getColourStyle(colour){ const map={'RED':'background:#ffcdd2 !important;color:#b71c1c !important;font-weight:700','YELLOW':'background:#fff59d !important;color:#e65100 !important;font-weight:700','BLUE':'background:#bbdefb !important;color:#0d47a1 !important;font-weight:700','BLACK':'background:#cfcfcf !important;color:#000000 !important;font-weight:700','GREEN':'background:#c8e6c9 !important;color:#1b5e20 !important;font-weight:700'}; return map[colour.toUpperCase()]||'background:#e1bee7 !important;color:#4a148c !important;font-weight:700'; }
 
@@ -8056,7 +8119,7 @@ body:not(.pdf-export-mode) #qt td.stkq.stk-na::after{color:#888}
     const t=ensure(); if(!t) return;
     if(!isInd()||!brandSel.value||!itemSel.value){ t.style.display="none"; return; }
     if(!inventoryLoaded){ t.style.display="inline-block"; t.textContent="Available: checking…"; t.style.color="#777"; t.style.background="#eee"; return; }
-    const m=findInventoryMatch(brandSel.value,itemSel.options[itemSel.selectedIndex].text.trim());
+    const m=findInventoryMatch(brandSel.value,itemSel.options[itemSel.selectedIndex].text.trim(),getSelectedColour());
     t.style.display="inline-block";
     if(!m){ t.textContent="Available: –"; t.style.color="#777"; t.style.background="#eee"; return; }
     const short=(+qty.value||0)>m.stock;
@@ -8072,7 +8135,7 @@ body:not(.pdf-export-mode) #qt td.stkq.stk-na::after{color:#888}
       let cls="stk-na",txt="–";
       if(!inventoryLoaded){ txt="…"; }
       else{
-        const m=findInventoryMatch(r.cells[1].innerText.trim(),r.cells[3].innerText.trim());
+        const m=findInventoryMatch(r.cells[1].innerText.trim(),r.cells[3].innerText.trim(),r.cells[4]?r.cells[4].innerText.trim():"");
         if(m){ txt=fmt(m.stock); cls=((parseFloat(c.innerText)||0)>m.stock+1e-9)?"stk-short":"stk-ok"; }
       }
       c.classList.remove("stk-ok","stk-short","stk-na"); c.classList.add("stkq",cls);
