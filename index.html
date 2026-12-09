@@ -314,6 +314,10 @@ setFirm(currentFirm);
         <div id="indQtnSuggest" style="display:none;position:absolute;z-index:60;left:0;right:0;background:#fff;border:1px solid #c5d3e8;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,.18);max-height:240px;overflow-y:auto"></div>
       </div>
     </div>
+    <div class="customer-grid" style="margin-top:8px">
+      <div><label>🚚 Delivery At (Site)</label><input type="text" id="indSite" autocomplete="off" placeholder="Type delivery site / address"></div>
+      <div><label>📞 Site Phone</label><input type="text" id="indSitePhone" autocomplete="off" placeholder="Site contact number"></div>
+    </div>
     <div id="indQtnInfo" style="display:none;margin-top:8px;padding:8px 10px;background:#e8f5ee;border:1px solid #9fd3b5;border-radius:6px;font-size:12px;align-items:center;gap:10px;flex-wrap:wrap">
       <span id="indQtnInfoText" style="flex:1;font-weight:600;color:#14573a"></span>
       <button type="button" onclick="openIndItemPicker()" style="background:#1b7a4a;color:#fff">☑ Pick items from this quotation</button>
@@ -1942,6 +1946,11 @@ function recordIndentFromDoc(docNo){
 }
 /* ---- INDENT document: prints in the plain indent layout (no prices) — same look as the indent
    raised from the stock-shortage banner. One page per supplier group; uses the document's own Indent No. ---- */
+function indDeliveryInfo(){
+  const site=((document.getElementById("indSite")||{}).value||"").trim();
+  const phone=((document.getElementById("indSitePhone")||{}).value||"").trim();
+  return {site,phone};
+}
 function buildIndentDocPages(onlyGroup){
   const esc=v=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
   const rows=[];
@@ -1999,8 +2008,8 @@ function buildIndentDocPages(onlyGroup){
           <div style="font-size:15px;font-weight:700;margin-top:8px;text-transform:uppercase">Material Indent / Purchase Order — ${esc(g)}</div>
         </div>
         <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px">
-          <tr><td style="padding:3px 0"><b>Indent No:</b> ${esc(docNo||"-")}</td><td style="padding:3px 0"><b>Date:</b> ${dateStr}</td></tr>
-          
+          <tr><td style="padding:3px 0"><b>Indent No:</b> ${esc(docNo||"-")}</td><td style="padding:3px 0"><b>Date:</b> ${dateStr}</td></tr>${(()=>{ const di=indDeliveryInfo(); return (di.site||di.phone)?`
+          <tr><td style="padding:3px 0"><b>Delivery At (Site):</b> ${esc(di.site||"-")}</td><td style="padding:3px 0"><b>Phone:</b> ${esc(di.phone||"-")}</td></tr>`:""; })()}
         </table>
         <table style="width:100%;border-collapse:collapse;font-size:12px">
           <thead><tr style="background:#f0f4fa">
@@ -2120,7 +2129,7 @@ function _exportIndentExcelBrandWise(){
   const num=v=>parseFloat(String(v==null?"":v).replace(/[₹,\s]/g,""))||0;
   names.forEach((g,i)=>setTimeout(()=>{
     const head=["S.No","Brand / Line","Item Code","Description","Colour","Unit","Qty"].concat(showRates?["Net Rate","Amount"]:[]);
-    const data=[[firmName()],["Material Indent / Purchase Order — "+g],[],["Indent No",qno.value,"Date",qdate.value],["Supplier",(!indHasAssign()&&names.length===1&&custName.value)?custName.value:g],[],head];
+    const data=[[firmName()],["Material Indent / Purchase Order — "+g],[],["Indent No",qno.value,"Date",qdate.value],["Delivery At (Site)",indDeliveryInfo().site,"Phone",indDeliveryInfo().phone],["Supplier",(!indHasAssign()&&names.length===1&&custName.value)?custName.value:g],[],head];
     let total=0;
     groups[g].forEach((c,k)=>{
       const row=[k+1,c[1].innerText.trim(),c[2].innerText.trim(),c[3].innerText.trim(),c[4].innerText.trim(),c[6].innerText.trim(),c[7].innerText.trim()];
@@ -3927,6 +3936,8 @@ async function reopenQuotation(id){
       document.getElementById("indForName").value=ij.indForName||"";
       indPick=ij.indRef?{id:ij.indRefId||"",doc_no:ij.indRef,cust_name:ij.indForName||""}:null; showIndQtnInfo();
       onIndForChange();
+      if(document.getElementById("indSite")) document.getElementById("indSite").value=ij.indSite||"";
+      if(document.getElementById("indSitePhone")) document.getElementById("indSitePhone").value=ij.indSitePhone||"";
       if(document.getElementById("remarksInput")) document.getElementById("remarksInput").value=ij.remarks||"";
     }catch(e){ /* older indent saved before this field existed — leave blank */ }
   }
@@ -4483,6 +4494,7 @@ function onIndForChange(){
 function resetIndFor(){
   const a=document.getElementById("indFor"), b=document.getElementById("indForName");
   if(a) a.value=""; if(b) b.value=""; indPick=null; showIndQtnInfo(); onIndForChange();
+  ["indSite","indSitePhone"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; });
 }
 /* Quotation list picker: Customer name / site is fetched from saved quotations (QTN / PI / CB) */
 let indQtnList=null, indQtnLoadedAt=0, indPick=null;   // indPick={id,doc_no,cust_name}
@@ -4584,6 +4596,8 @@ function indRemarksJSON(){
   return JSON.stringify({indFor:(document.getElementById("indFor")||{}).value||"",
     indForName:((document.getElementById("indForName")||{}).value||"").trim(),
     indRef:indPick?indPick.doc_no:"", indRefId:indPick?indPick.id:"",
+    indSite:((document.getElementById("indSite")||{}).value||"").trim(),
+    indSitePhone:((document.getElementById("indSitePhone")||{}).value||"").trim(),
     remarks:(document.getElementById("remarksInput")||{}).value||""});
 }
 /* ---- CUSTOMER RETURN (credit note): items picked from ONE OR MORE Cash Bills, or typed in when there is no bill ---- */
