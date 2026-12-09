@@ -3880,7 +3880,8 @@ function renderDeletedQuotations(){
 function appendSavedItemRow(it){
     const r=tbody.insertRow();
     const perMtrNum=parseFloat(it.perMtr), rateNum=parseFloat(it.rate);
-    if(!isNaN(perMtrNum)&&perMtrNum>0&&!isNaN(rateNum)&&rateNum>0) r.dataset.coilLen=(rateNum/perMtrNum).toFixed(2);
+    { const _dl=getCoilLength(String(it.description||"")); const _cl=(!isNaN(perMtrNum)&&perMtrNum>0&&!isNaN(rateNum)&&rateNum>0)?(rateNum/perMtrNum):0;
+      if(_dl>1) r.dataset.coilLen=_dl; else if(_cl>1.05) r.dataset.coilLen=_cl.toFixed(2); }
     r.dataset.brand=it.brand; r.dataset.mrpRaw=(it.mrp===undefined||it.mrp===null)?'-':it.mrp; r.dataset.discRaw=(it.discount===undefined||it.discount===null)?'-':it.discount; r.dataset.discMode=it.discMode||'pct';
     const discCellInit=(it.discMode==='net')?'-':it.discount;
     r.innerHTML=`<td></td><td>${it.brand}</td><td class="icode">${escItemCode(it.itemCode)||"-"}</td><td>${it.description}</td><td style="${(it.colour&&it.colour!=='-'&&it.colour!=='—')?getColourStyle(it.colour):''}">${it.colour}</td><td>${it.hsn}</td><td>${it.unit}</td><td>${it.qty}</td><td class="mrpCol">${it.mrp}</td><td class="mrpCol">${discCellInit}</td><td>${it.rate}</td><td class="perMtrCell" style="${it.perMtr&&it.perMtr!=='-'?'':'display:none'}">${it.perMtr}</td><td>${it.amount}</td><td class="no-print"><button class="btn-edit-row" onclick="editRow(this)">✏️ Edit</button><button onclick="delRow(this)">Delete</button></td>`;
@@ -4080,7 +4081,7 @@ function convertCmpToRegular(){
     const code=escItemCode((row.code&&row.code[k])||"")||"-";
     const colour=row.colour||"-";
     const r=tbody.insertRow();
-    if(coilN>0) r.dataset.coilLen=coilN; else if(pmN>0) r.dataset.coilLen=(rate/pmN).toFixed(2);
+    if(coilN>0) r.dataset.coilLen=coilN; else if(getCoilLength(desc)>1) r.dataset.coilLen=getCoilLength(desc); else if(pmN>0&&rate/pmN>1.05) r.dataset.coilLen=(rate/pmN).toFixed(2);
     r.dataset.brand=brand; r.dataset.mrpRaw=mrpRaw; r.dataset.discRaw=discRaw; r.dataset.discMode='pct';
     r.innerHTML=`<td></td><td>${brand}</td><td class="icode">${code}</td><td>${desc}</td><td style="${(colour!=='-')?getColourStyle(colour):''}">${colour}</td><td>${row.hsn||"-"}</td><td>${row.unit}</td><td>${qtyN}</td><td class="mrpCol">${mrpRaw}</td><td class="mrpCol">${discRaw}</td><td>${rate.toFixed(2)}</td><td class="perMtrCell" style="${pmN>0?'':'display:none'}">${pmN>0?pmN.toFixed(2):'-'}</td><td>${(rate*qtyN).toFixed(2)}</td><td class="no-print"><button class="btn-edit-row" onclick="editRow(this)">✏️ Edit</button><button onclick="delRow(this)">Delete</button></td>`;
   });
@@ -6266,7 +6267,8 @@ function collectIndWire(){
     if(!/IND\s*COPPER/.test(up)) return;
     const unit=(r.cells[6]?.innerText||"").trim().toUpperCase();
     const q=parseFloat(r.cells[7]?.innerText)||0; if(!q) return;
-    const len=parseFloat(r.dataset.coilLen)||(typeof getCoilLength==="function"?getCoilLength(desc):0)||0;
+    const _dl=(typeof getCoilLength==="function"?getCoilLength(desc):0)||0, _sl=parseFloat(r.dataset.coilLen)||0;
+    const len=_dl>1?_dl:(_sl>1?_sl:0);
     let coils=q;
     if(unit==="MTRS"){ if(!len) return; coils=q/len; }
     else if(unit!=="COIL") return;
