@@ -709,22 +709,6 @@ setFirm(currentFirm);
 <!-- Both migration modals removed — Quotations DB and Price List migrations
      are complete and verified. See comments near each's storage code below. -->
 
-<!-- DC BILLING DASHBOARD MODAL -->
-<div id="dcDashboardModal" class="no-print" style="display:none;position:fixed;inset:0;background:rgba(20,20,30,.55);z-index:1000;align-items:center;justify-content:center;padding:12px">
-  <div style="background:#fff;width:100%;max-width:760px;max-height:88vh;border-radius:12px;overflow:hidden;box-shadow:0 12px 48px rgba(0,0,0,.35);display:flex;flex-direction:column">
-    <div style="background:linear-gradient(135deg,#8a5a00,#b8790a);color:#fff;padding:13px 18px;display:flex;justify-content:space-between;align-items:center">
-      <strong style="font-size:15px">🚚 Delivery Challan — Billing Dashboard</strong>
-      <button onclick="closeDcDashboard()" style="background:rgba(255,255,255,.2);color:#fff;border:none;border-radius:6px;padding:6px 12px;cursor:pointer">✕</button>
-    </div>
-    <div style="padding:14px 18px;border-bottom:1px solid #eee;display:flex;gap:8px;flex-wrap:wrap">
-      <button type="button" onclick="setDcDashFilter('pending')" id="dcFilterBtnPending" style="font-size:12px;font-weight:700;padding:6px 14px;border-radius:16px;border:1.5px solid #c0392b;background:#c0392b;color:#fff;cursor:pointer">⏳ Pending</button>
-      <button type="button" onclick="setDcDashFilter('billed')" id="dcFilterBtnBilled" style="font-size:12px;font-weight:700;padding:6px 14px;border-radius:16px;border:1.5px solid #1b7a4a;background:#fff;color:#1b7a4a;cursor:pointer">✅ Billed</button>
-      <button type="button" onclick="setDcDashFilter('all')" id="dcFilterBtnAll" style="font-size:12px;font-weight:700;padding:6px 14px;border-radius:16px;border:1.5px solid #5a6a85;background:#fff;color:#5a6a85;cursor:pointer">All</button>
-    </div>
-    <div id="dcDashboardList" style="overflow-y:auto;padding:14px 18px;flex:1"></div>
-  </div>
-</div>
-
 <!-- PRE BILLING DASHBOARD MODAL -->
 <div id="pbDashboardModal" class="no-print" style="display:none;position:fixed;inset:0;background:rgba(20,20,30,.55);z-index:1000;align-items:center;justify-content:center;padding:12px">
   <div style="background:#fff;width:100%;max-width:800px;max-height:88vh;border-radius:12px;overflow:hidden;box-shadow:0 12px 48px rgba(0,0,0,.35);display:flex;flex-direction:column">
@@ -1411,7 +1395,7 @@ async function markDcBilled(id){
   const { error: updErr } = await sb.from("quotations").update({ remarks: JSON.stringify(dc) }).eq("id", id);
   if(updErr){ alert("Could not save billing status: "+updErr.message); return; }
   if(currentQuotationId===id) renderDcBillingStatus(id, dc);
-  if(document.getElementById("dcDashboardModal")?.style.display==="flex") loadDcDashboard();
+  if(document.getElementById("dcDash")?.style.display==="block") loadDcDashboard();
   alert("Marked as billed ✓");
 }
 function onDocStatusChange(){
@@ -3089,48 +3073,180 @@ function closePartyHistory(){
 // office can see at a glance which ones still need billing in Tally and
 // which are already billed (with the ref no) — a DC's status lives inside
 // its remarks JSON (see saveQuotation / markDcBilled), no new DB column.
-let dcDashFilter="pending";
-async function openDcDashboard(){
-  document.getElementById("dcDashboardModal").style.display="flex";
-  await loadDcDashboard();
+/* ===== DC BILLING DASHBOARD — full page, same layout as the Indent Dashboard / Ledger =====
+   Every Delivery Challan across every customer. A DC's Tally billing state (billed / ref no / date) lives inside its
+   remarks JSON (see saveQuotation / markDcBilled) — no new DB column. Views: All DCs · Customer-wise · Pending Items.
+   Click a customer name to open their DC statement. */
+const _DC={view:"docs",key:""};
+let _dcRows=[], _dcList=[], _dcErr="";
+const _dcE=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const _dcV=id=>{ const e=document.getElementById(id); return e?e.value:""; };
+const _dcFmt=d=>{ try{ const t=new Date(String(d).length===10?d+"T00:00:00":d); if(isNaN(t)) return ""; return String(t.getDate()).padStart(2,"0")+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+t.getFullYear(); }catch(e){ return ""; } };
+const _dcAge=d=>{ if(!d) return null; const t=new Date(String(d).slice(0,10)+"T00:00:00"); if(isNaN(t)) return null; const n=new Date(); n.setHours(0,0,0,0); return Math.max(0,Math.round((n-t)/864e5)); };
+const _dcAgeTxt=n=>n===null?"":(n===0?"today":n===1?"1 day":n+" days");
+const _dcPill=(t,bg,c)=>'<span style="background:'+bg+';color:'+c+';font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;white-space:nowrap">'+t+'</span>';
+const _dcCard=(l,v,col)=>'<div style="background:#fff;border:1px solid #c5d3e8;border-left:4px solid '+col+';border-radius:8px;padding:8px 12px"><div style="font-size:11px;color:#5a6a85;font-weight:700">'+l+'</div><div style="font-size:17px;font-weight:800;color:#1a1a2e">'+v+'</div></div>';
+const _dcEmpty=(c,t)=>'<tr><td colspan="'+c+'" style="padding:24px;text-align:center;color:#888">'+t+'</td></tr>';
+function _dcBuild(q){
+  let dc={}; try{ dc=JSON.parse(q.remarks||"{}")||{}; }catch(e){}
+  const billed=!!dc.billed, age=_dcAge(q.doc_date||q.created_at);
+  const items=(Array.isArray(q.items)?q.items:[]).map(it=>({desc:it.desc||it.name||"",qty:+it.qty||0,unit:it.unit||"",colour:it.colour||"",brand:it.brand||""}));
+  return {q,dc,billed,age,items,cust:(q.cust_name||"").trim()||"— No customer —",overdue:!billed&&age!==null&&age>=7,reason:dc.reason||"Direct to Customer",site:dc.site||"",poNo:dc.poNo||"",ref:dc.billedRefNo||"",bdate:dc.billedDate||""};
 }
-function closeDcDashboard(){ document.getElementById("dcDashboardModal").style.display="none"; }
-function setDcDashFilter(f){
-  dcDashFilter=f;
-  ["pending","billed","all"].forEach(k=>{
-    const btn=document.getElementById("dcFilterBtn"+k[0].toUpperCase()+k.slice(1));
-    const on=k===f;
-    btn.style.background=on?(k==="pending"?"#c0392b":k==="billed"?"#1b7a4a":"#5a6a85"):"#fff";
-    btn.style.color=on?"#fff":(k==="pending"?"#c0392b":k==="billed"?"#1b7a4a":"#5a6a85");
+function _dcFiltered(rows,withStatus){
+  const s=_dcV("dcSearch").trim().toLowerCase(), cu=_dcV("dcCust"), rs=_dcV("dcReasonSel"), st=_dcV("dcSt"), from=_dcV("dcFrom"), to=_dcV("dcTo");
+  return rows.filter(r=>{
+    if(cu&&r.cust!==cu) return false;
+    if(rs&&r.reason!==rs) return false;
+    const d=String(r.q.doc_date||r.q.created_at||"").slice(0,10);
+    if(from&&d<from) return false;
+    if(to&&d>to) return false;
+    if(s&&![r.q.doc_no,r.cust,r.site,r.poNo,r.ref,r.reason].concat(r.items.map(i=>i.desc)).join(" ").toLowerCase().includes(s)) return false;
+    if(withStatus&&((st==="PEND"&&r.billed)||(st==="BILLED"&&!r.billed)||(st==="OVERDUE"&&!r.overdue))) return false;
+    return true;
   });
-  loadDcDashboard();
+}
+function _dcTot(rs){ const pend=rs.filter(r=>!r.billed); return {n:rs.length,pend:pend.length,bl:rs.length-pend.length,od:rs.filter(r=>r.overdue).length,oldest:pend.reduce((m,r)=>Math.max(m,r.age||0),0),pl:pend.reduce((s,r)=>s+r.items.length,0)}; }
+const _dcSort=(a,b)=>(a.billed?1:0)-(b.billed?1:0)||(a.billed?0:((b.age||0)-(a.age||0)))||String(b.q.doc_date||"").localeCompare(String(a.q.doc_date||""));
+const _dcBillBadge=r=>r.billed?_dcPill("✅ Billed","#e3f6ea","#1b7a4a")+'<div style="font-size:10.5px;margin-top:2px">Ref: '+_dcE(r.ref||"—")+(r.bdate?' · '+_dcFmt(r.bdate):'')+'</div>'
+  :_dcPill(r.overdue?"⚠ OVERDUE":"⏳ Pending billing",r.overdue?"#c0392b":"#fdeaea",r.overdue?"#fff":"#c0392b")+'<div style="font-size:10.5px;margin-top:2px;font-weight:700;color:'+(r.overdue?"#c0392b":"#b36b00")+'">'+_dcAgeTxt(r.age)+' since DC</div>';
+const _dcCustTxt=r=>'<span class="cbLgLink" onclick="dcStmt(\''+encodeURIComponent(r.cust)+'\')">'+_dcE(r.cust)+'</span>'+(r.site||r.poNo?'<div style="font-size:10.5px;color:#5a6a85">'+_dcE(r.site)+(r.site&&r.poNo?" · ":"")+(r.poNo?"PO: "+_dcE(r.poNo):"")+'</div>':'');
+const _dcItemTxt=i=>_dcE(i.desc)+(i.colour&&i.colour!=="-"?" ("+_dcE(i.colour)+")":"");
+function _dcActs(r){
+  const id=r.q.id;
+  let b='<button onclick="reopenQuotation('+id+')">📂 Open</button> ';
+  if(r.billed) b+='<button onclick="markDcBilled('+id+')" title="Change ref no">✏ Ref no</button> <button onclick="unmarkDcBilled('+id+')" title="Marked by mistake? back to Pending">↩ Undo</button>';
+  else b+='<button style="background:#1b7a4a;color:#fff;border:none;border-radius:5px;padding:3px 8px;font-weight:700;cursor:pointer" onclick="markDcBilled('+id+')">✅ Mark Billed</button>';
+  return b;
+}
+function _dcLineRows(rs){
+  const out=[]; let n=0;
+  rs.forEach(r=>{ const its=r.items.length?r.items:[{desc:"—",qty:"",unit:"",colour:""}];
+    its.forEach((i,k)=>{ n++; out.push('<tr class="'+(r.overdue?'dcOd':'')+'"><td>'+n+'</td><td style="white-space:nowrap">'+_dcFmt(r.q.doc_date)+'</td><td><b>'+_dcE(r.q.doc_no)+'</b></td><td>'+_dcItemTxt(i)+'</td><td class="r">'+i.qty+' '+_dcE(i.unit)+'</td><td>'+(k===0?_dcBillBadge(r):'')+'</td><td class="np">'+(k===0?_dcActs(r):'')+'</td></tr>'); }); });
+  return out.join("");
+}
+function renderDcDashboard(){
+  const pg=document.getElementById("dcDash"); if(!pg||pg.style.display==="none"||!document.getElementById("dcBody")) return;
+  const rows=_dcRows;
+  const fill=(id,vals,lbl)=>{ const s=document.getElementById(id), cur=s.value; s.innerHTML='<option value="">'+lbl+'</option>'+vals.map(v=>'<option value="'+_dcE(v)+'">'+_dcE(v)+'</option>').join(""); s.value=vals.includes(cur)?cur:""; };
+  fill("dcCust",[...new Set(rows.map(r=>r.cust))].sort(),"All customers");
+  fill("dcReasonSel",[...new Set(rows.map(r=>r.reason))].sort(),"All reasons");
+  ["docs","cust","items"].forEach(v=>{ const b=document.getElementById("dcV_"+v); if(b) b.classList.toggle("on",_DC.view===v); });
+  document.getElementById("dcFilters").style.display=_DC.view==="stmt"?"none":"flex";
+  const body=document.getElementById("dcBody"), cards=document.getElementById("dcCards");
+  const err=_dcErr?'<div style="padding:8px 12px;background:#fdecea;color:#a32;font-size:12px">Could not load Delivery Challans: '+_dcE(_dcErr)+'</div>':'';
+  /* ---- customer statement (drill-down) ---- */
+  if(_DC.view==="stmt"){
+    const rs=rows.filter(r=>r.cust===_DC.key).sort(_dcSort); _dcList=rs; const t=_dcTot(rs);
+    cards.innerHTML='<div style="grid-column:1/-1;display:flex;align-items:center;gap:10px"><button type="button" onclick="dcSetView(\'cust\')" style="background:#fff;border:1px solid #c5d3e8;border-radius:6px;padding:6px 12px;cursor:pointer">← Back</button><b style="font-size:16px;color:#1a3c6e">'+_dcE(_DC.key)+' — Delivery Challan Statement</b></div>'+
+      _dcCard("Delivery Challans",t.n,"#1a3c6e")+_dcCard("Pending billing",t.pend,"#e65100")+_dcCard("Overdue (7+ days)",t.od,"#c0392b")+_dcCard("Billed",t.bl,"#1b7a4a");
+    body.innerHTML=err+'<table><thead><tr><th>#</th><th>Date</th><th>DC No</th><th>Item</th><th class="r">Qty</th><th>Billing</th><th class="np">Action</th></tr></thead><tbody>'+(_dcLineRows(rs)||_dcEmpty(7,"No entries."))+'</tbody><tfoot><tr><td colspan="7">TOTAL — '+t.n+' DC(s) · '+t.pend+' pending billing · '+t.od+' overdue · '+t.bl+' billed</td></tr></tfoot></table>';
+    return;
+  }
+  const base=_dcFiltered(rows,false), list=_dcFiltered(rows,true); _dcList=list;
+  const t=_dcTot(base);
+  cards.innerHTML=_dcCard("Delivery Challans",t.n,"#1a3c6e")+_dcCard("Pending billing",t.pend+" <small style='font-size:11px;font-weight:600;color:#5a6a85'>("+t.pl+" items)</small>","#e65100")+_dcCard("Overdue (pending 7+ days)",t.od+(t.od?" <small style='font-size:11px;font-weight:600;color:#c0392b'>oldest "+t.oldest+"d</small>":""),"#c0392b")+_dcCard("Billed",t.bl,"#1b7a4a");
+  /* ---- Customer-wise summary ---- */
+  if(_DC.view==="cust"){
+    const m={}; list.forEach(r=>{ (m[r.cust]=m[r.cust]||[]).push(r); });
+    const g=Object.keys(m).map(k=>({k,t:_dcTot(m[k])})).sort((a,b)=>b.t.od-a.t.od||b.t.pend-a.t.pend||a.k.localeCompare(b.k));
+    const T=_dcTot(list);
+    body.innerHTML=err+'<table><thead><tr><th>#</th><th>Customer</th><th class="r">DCs</th><th class="r">Pending billing</th><th class="r">Items pending</th><th class="r">Overdue</th><th class="r">Oldest pending (days)</th><th class="r">Billed</th></tr></thead><tbody>'+
+      (g.map((x,i)=>'<tr class="'+(x.t.od?'dcOd':'')+'"><td>'+(i+1)+'</td><td><span class="cbLgLink" onclick="dcStmt(\''+encodeURIComponent(x.k)+'\')">'+_dcE(x.k)+'</span></td><td class="r">'+x.t.n+'</td><td class="r">'+x.t.pend+'</td><td class="r">'+x.t.pl+'</td><td class="r" style="'+(x.t.od?'color:#c0392b;font-weight:800':'')+'">'+x.t.od+'</td><td class="r">'+(x.t.pend?x.t.oldest:'')+'</td><td class="r">'+x.t.bl+'</td></tr>').join("")||_dcEmpty(8,"No entries match."))+
+      '</tbody><tfoot><tr><td colspan="2">TOTAL</td><td class="r">'+T.n+'</td><td class="r">'+T.pend+'</td><td class="r">'+T.pl+'</td><td class="r">'+T.od+'</td><td class="r"></td><td class="r">'+T.bl+'</td></tr></tfoot></table>';
+    return;
+  }
+  /* ---- Pending items (delivered, not yet billed) ---- */
+  if(_DC.view==="items"){
+    const ln=[]; list.forEach(r=>{ if(!r.billed) r.items.forEach(i=>ln.push({r,i})); }); ln.sort((a,b)=>(b.r.age||0)-(a.r.age||0));
+    body.innerHTML=err+'<table><thead><tr><th>#</th><th>DC date</th><th>DC No</th><th>Item</th><th class="r">Qty</th><th>Customer</th><th>Reason</th><th class="r">Age</th><th class="np">Action</th></tr></thead><tbody>'+
+      (ln.map(({r,i},k)=>'<tr class="'+(r.overdue?'dcOd':'')+'"><td>'+(k+1)+'</td><td style="white-space:nowrap">'+_dcFmt(r.q.doc_date)+'</td><td><b>'+_dcE(r.q.doc_no)+'</b></td><td>'+_dcItemTxt(i)+'</td><td class="r">'+i.qty+' '+_dcE(i.unit)+'</td><td>'+_dcCustTxt(r)+'</td><td>'+_dcE(r.reason)+'</td><td class="r" style="color:'+(r.overdue?"#c0392b":"#444")+'">'+_dcAgeTxt(r.age)+'</td><td class="np"><button style="background:#1b7a4a;color:#fff;border:none;border-radius:5px;padding:3px 8px;font-weight:700;cursor:pointer" onclick="markDcBilled('+r.q.id+')">✅ Mark Billed</button></td></tr>').join("")||_dcEmpty(9,"🎉 Nothing pending — all Delivery Challans are billed."))+
+      '</tbody><tfoot><tr><td colspan="9">TOTAL — '+ln.length+' item line(s) delivered but not yet billed (oldest first)</td></tr></tfoot></table>';
+    return;
+  }
+  /* ---- All DCs (default) ---- */
+  const rs=list.slice().sort(_dcSort);
+  body.innerHTML=err+'<table><thead><tr><th>#</th><th>Date</th><th>DC No</th><th>Customer / Site</th><th>Reason</th><th>Items (qty)</th><th>Billing</th><th class="r">Age</th><th class="np">Action</th></tr></thead><tbody>'+
+    (rs.map((r,i)=>'<tr class="'+(r.overdue?'dcOd':'')+'"><td>'+(i+1)+'</td><td style="white-space:nowrap">'+_dcFmt(r.q.doc_date)+'</td><td><b>'+_dcE(r.q.doc_no)+'</b></td><td>'+_dcCustTxt(r)+'</td><td style="font-size:11.5px">'+_dcE(r.reason)+'</td><td style="font-size:11.5px;min-width:240px">'+r.items.map(it=>'<div style="display:flex;justify-content:space-between;gap:8px;border-bottom:1px dotted #e3eaf5;padding:2px 0"><span style="flex:1;min-width:0">'+_dcItemTxt(it)+'</span><span style="flex:0 0 70px;text-align:right"><b>'+it.qty+'</b> '+_dcE(it.unit)+'</span></div>').join("")+'</td><td>'+_dcBillBadge(r)+'</td><td class="r" style="font-size:11.5px">'+_dcAgeTxt(r.age)+'</td><td class="np">'+_dcActs(r)+'</td></tr>').join("")||_dcEmpty(9,"No Delivery Challans match."))+
+    '</tbody><tfoot><tr><td colspan="9">TOTAL — '+rs.length+' DC(s) · '+rs.filter(r=>!r.billed).length+' pending billing · '+rs.filter(r=>r.overdue).length+' overdue · '+rs.filter(r=>r.billed).length+' billed</td></tr></tfoot></table>';
+}
+function dcSetView(v){ _DC.view=v; renderDcDashboard(); }
+function dcStmt(k){ _DC.key=decodeURIComponent(k); _DC.view="stmt"; renderDcDashboard(); const p=document.getElementById("dcDash"); if(p) p.scrollTop=0; }
+function _dcTitle(){ return _DC.view==="stmt"?"Delivery Challans — "+_DC.key:({docs:"DC Dashboard — All Delivery Challans",cust:"DC Dashboard — Customer-wise",items:"DC Dashboard — Pending Items"})[_DC.view]; }
+function dcPrint(){
+  const c=document.getElementById("dcBody").cloneNode(true); c.querySelectorAll(".np").forEach(e=>e.remove());
+  const body=c.innerHTML.replace(/ onclick="[^"]*"/g,"");
+  const w=window.open("","_blank"); if(!w){ alert("Please allow pop-ups to print."); return; }
+  w.document.write('<html><head><title>'+_dcE(_dcTitle())+'</title><style>body{font-family:Arial,sans-serif;font-size:11px;margin:14px}h3{color:#1a3c6e;margin:0 0 8px}table{width:100%;border-collapse:collapse}th{background:#1a3c6e;color:#fff;padding:5px;text-align:left}td{padding:4px 5px;border-bottom:1px solid #ccc;vertical-align:top}.r{text-align:right}tfoot td{font-weight:800;background:#eef3fb}</style></head><body><h3>'+_dcE(_dcTitle())+'</h3><div style="margin-bottom:6px;color:#555">Printed '+_dcFmt(new Date())+'</div>'+body+'</body></html>');
+  w.document.close(); w.focus(); setTimeout(()=>w.print(),300);
+}
+function dcExcel(){
+  if(!_dcList.length){ alert("Nothing to export."); return; }
+  let data,name;
+  if(_DC.view==="cust"){
+    const m={}; _dcList.forEach(r=>{ (m[r.cust]=m[r.cust]||[]).push(r); });
+    name="Customer-wise";
+    data=[["Customer","DCs","Pending billing","Items pending","Overdue (7+ days)","Oldest pending (days)","Billed"]].concat(Object.keys(m).sort().map(k=>{ const t=_dcTot(m[k]); return [k,t.n,t.pend,t.pl,t.od,t.pend?t.oldest:"",t.bl]; }));
+  }else{
+    name=_DC.view==="items"?"Pending Items":(_DC.view==="stmt"?"Statement":"All DCs");
+    data=[["DC No","DC Date","Customer","Site","PO No","Reason","Item","Colour","Unit","Qty","Billing Status","Tally Ref No","Billed Date","Age (days)"]];
+    _dcList.forEach(r=>{ if(_DC.view==="items"&&r.billed) return;
+      (r.items.length?r.items:[{desc:"",qty:"",unit:"",colour:""}]).forEach(i=>data.push([r.q.doc_no,_dcFmt(r.q.doc_date),r.cust,r.site,r.poNo,r.reason,i.desc,(i.colour&&i.colour!=="-")?i.colour:"",i.unit,i.qty,r.billed?"Billed":(r.overdue?"Overdue":"Pending"),r.ref,r.bdate?_dcFmt(r.bdate):"",r.age===null?"":r.age])); });
+  }
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(data),name); XLSX.writeFile(wb,"SSE_DCDashboard_"+name.replace(/\s+/g,"")+".xlsx");
 }
 async function loadDcDashboard(){
-  const list=document.getElementById("dcDashboardList");
-  list.innerHTML=`<div style="text-align:center;color:#888;padding:30px 10px">Loading…</div>`;
-  const { data, error } = await sb.from("quotations").select("id,doc_no,doc_date,cust_name,remarks").eq("doc_type","DC").order("created_at",{ascending:false});
-  if(error){ list.innerHTML=`<div style="text-align:center;color:#c0392b;padding:30px 10px">Error loading Delivery Challans.</div>`; return; }
-  const rows=(data||[]).map(q=>{ let dc={}; try{ dc=JSON.parse(q.remarks||"{}"); }catch(e){} return {...q, dc}; });
-  const filtered=rows.filter(r=>dcDashFilter==="all"?true:dcDashFilter==="billed"?r.dc.billed:!r.dc.billed);
-  if(!filtered.length){ list.innerHTML=`<div style="text-align:center;color:#888;padding:30px 10px">No ${dcDashFilter==="all"?"":dcDashFilter+" "}Delivery Challans found.</div>`; return; }
-  list.innerHTML=`<div style="display:flex;flex-direction:column;gap:9px">`+filtered.map(r=>`
-    <div style="border:1px solid #c5d3e8;border-radius:9px;padding:10px 13px;background:#f8fafd">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
-        <span style="font-size:13px;font-weight:800;color:#1a3c6e">${r.doc_no}</span>
-        <span style="font-size:11px;color:#5a6a85">${r.doc_date||""}</span>
-      </div>
-      <div style="font-size:12.5px;font-weight:700;color:#1a1a2e;margin-top:2px">${r.cust_name||"—"}</div>
-      <div style="font-size:11px;color:#888;margin:2px 0 8px">${r.dc.reason||"Direct to Customer"}${r.dc.site?" · "+r.dc.site:""}</div>
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <span style="font-size:11px;font-weight:700;${r.dc.billed?"color:#1b7a4a":"color:#c0392b"}">${r.dc.billed?("✅ Billed — Ref: "+(r.dc.billedRefNo||"—")+" ("+(r.dc.billedDate?new Date(r.dc.billedDate).toLocaleDateString("en-IN"):"—")+")"):"⏳ Pending billing"}</span>
-        <span style="display:flex;gap:6px">
-          <button onclick="reopenQuotation(${r.id})" style="font-size:10.5px;padding:4px 10px;background:#1a3c6e;color:#fff;border:none;border-radius:4px;cursor:pointer">📂 Open</button>
-          <button onclick="markDcBilled(${r.id})" style="font-size:10.5px;padding:4px 10px;background:${r.dc.billed?'#eef3fb':'#1b7a4a'};color:${r.dc.billed?'#1a3c6e':'#fff'};border:${r.dc.billed?'1px solid #c5d3e8':'none'};border-radius:4px;cursor:pointer;font-weight:700">${r.dc.billed?'Change':'✅ Mark Billed'}</button>
-        </span>
-      </div>
-    </div>`).join("")+`</div>`;
+  const body=document.getElementById("dcBody");
+  if(body&&!_dcRows.length) body.innerHTML='<div style="text-align:center;color:#888;padding:30px 10px">Loading…</div>';
+  let { data, error } = await sb.from("quotations").select("id,doc_no,doc_date,cust_name,remarks,items,created_at").eq("doc_type","DC").order("created_at",{ascending:false}).limit(3000);
+  if(error){ _dcErr=error.message||"error"; } else { _dcErr=""; _dcRows=(data||[]).map(_dcBuild); }
+  renderDcDashboard();
 }
-
+function closeDcDashboard(){ const p=document.getElementById("dcDash"); if(p&&p.style.display!=="none"){ p.style.display="none"; document.body.style.overflow=""; } }
+async function unmarkDcBilled(id){
+  if(!confirm("Mark this Delivery Challan as NOT billed again?")) return;
+  const { data: q, error: readErr } = await sb.from("quotations").select("remarks").eq("id", id).single();
+  if(readErr){ alert("Could not load this Delivery Challan to update."); return; }
+  let dc={}; try{ dc=JSON.parse(q.remarks||"{}"); }catch(e){}
+  dc.billed=false; dc.billedRefNo=""; dc.billedDate="";
+  const { error: updErr } = await sb.from("quotations").update({ remarks: JSON.stringify(dc) }).eq("id", id);
+  if(updErr){ alert("Could not save billing status: "+updErr.message); return; }
+  if(currentQuotationId===id) renderDcBillingStatus(id, dc);
+  if(document.getElementById("dcDash")?.style.display==="block") loadDcDashboard();
+}
+async function openDcDashboard(){
+  let p=document.getElementById("dcDash");
+  if(!p){
+    const st=document.createElement("style");
+    st.textContent='#dcBody table{width:100%;border-collapse:collapse;font-size:12px}#dcBody th{background:#1a3c6e;color:#fff;padding:7px 6px;text-align:left;position:sticky;top:0}#dcBody td{padding:6px;border-bottom:1px solid #e3eaf5;vertical-align:top;word-break:break-word}#dcBody td.np{white-space:normal!important;width:104px;min-width:104px}#dcBody td.np button{display:block;width:100%;margin:0 0 4px 0;font-size:11px;padding:4px 5px;cursor:pointer}#dcBody td.r{white-space:normal}#dcBody tr:hover td{background:#f5f9ff}#dcBody .r{text-align:right;white-space:nowrap}#dcBody tr.dcOd td{background:#fff4f2}#dcBody tfoot td{background:#eef3fb;font-weight:800;padding:8px}';
+    document.head.appendChild(st);
+    p=document.createElement("div"); p.id="dcDash"; p.className="no-print";
+    p.style.cssText="display:none;position:fixed;inset:0;background:#f4f7fc;z-index:1500;overflow:auto;font-family:inherit";
+    const sel='font-size:12px;padding:8px;border:1px solid #c5d3e8;border-radius:6px', bt='background:rgba(255,255,255,.2);color:#fff;border:none;border-radius:6px;padding:6px 12px;cursor:pointer';
+    p.innerHTML='<div style="position:sticky;top:0;z-index:5;background:linear-gradient(135deg,#8a5a00,#b8790a);color:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">'+
+      '<strong style="font-size:16px;margin-right:auto">🚚 DC Billing Dashboard</strong>'+
+      '<button type="button" onclick="dcSetView(\'docs\')" id="dcV_docs" class="cbLgTab">All DCs</button>'+
+      '<button type="button" onclick="dcSetView(\'cust\')" id="dcV_cust" class="cbLgTab">Customer-wise</button>'+
+      '<button type="button" onclick="dcSetView(\'items\')" id="dcV_items" class="cbLgTab">Pending Items</button>'+
+      '<button type="button" onclick="loadDcDashboard()" style="'+bt+'">⟳ Refresh</button>'+
+      '<button type="button" onclick="dcPrint()" style="'+bt+'">🖨️ Print</button>'+
+      '<button type="button" onclick="dcExcel()" style="'+bt+'">📥 Excel</button>'+
+      '<button type="button" onclick="closeDcDashboard()" style="background:#c0392b;color:#fff;border:none;border-radius:6px;padding:6px 14px;cursor:pointer;font-weight:700">✕ Close</button></div>'+
+      '<div style="max-width:none;margin:0 auto;padding:14px 10px 40px">'+
+      '<div id="dcFilters" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">'+
+        '<input type="text" id="dcSearch" placeholder="Search DC no / item / customer / site / PO / Tally ref…" oninput="renderDcDashboard()" style="flex:1;min-width:200px;font-size:13px;padding:8px 10px;border:1px solid #c5d3e8;border-radius:6px">'+
+        '<select id="dcCust" onchange="renderDcDashboard()" style="'+sel+'"></select>'+
+        '<select id="dcReasonSel" onchange="renderDcDashboard()" style="'+sel+'"></select>'+
+        '<select id="dcSt" onchange="renderDcDashboard()" style="'+sel+'"><option value="PEND">⏳ Pending billing</option><option value="OVERDUE">⚠ Overdue (7+ days)</option><option value="BILLED">✅ Billed</option><option value="">All status</option></select>'+
+        '<label style="font-size:11px;color:#5a6a85">From <input type="date" id="dcFrom" onchange="renderDcDashboard()" style="font-size:12px;padding:6px;border:1px solid #c5d3e8;border-radius:6px"></label>'+
+        '<label style="font-size:11px;color:#5a6a85">To <input type="date" id="dcTo" onchange="renderDcDashboard()" style="font-size:12px;padding:6px;border:1px solid #c5d3e8;border-radius:6px"></label></div>'+
+      '<div id="dcCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px"></div>'+
+      '<div id="dcBody" style="background:#fff;border:1px solid #c5d3e8;border-radius:8px;overflow:auto"></div></div>';
+    document.body.appendChild(p);
+  }
+  p.style.display="block"; document.body.style.overflow="hidden"; _DC.view="docs";
+  renderDcDashboard(); await loadDcDashboard();
+}
 
 
 /* ===== PRE BILLING — billing status + dashboard =====
@@ -3966,7 +4082,7 @@ async function reopenQuotation(id){
     if(!isNaN(saved) && rounded-saved>=1 && saved>=0){ document.getElementById("writeOffInput").value=+(rounded-saved).toFixed(2); calc(); }
   }
   closePartyHistory();
-  if(document.getElementById("dcDashboardModal")) closeDcDashboard();
+  closeDcDashboard();
   if(document.getElementById("pbDashboardModal")) closePbDashboard();
   const stockNote=currentStockReduced?` — stock already reduced${currentStockReducedAt?" on "+new Date(currentStockReducedAt).toLocaleDateString("en-IN"):""}${currentStockReducedLocation?" at "+currentStockReducedLocation:""}.`:"";
   document.getElementById("saveStatus").textContent=`Loaded ${q.doc_no} — review, then Print to re-export.${stockNote}`;
