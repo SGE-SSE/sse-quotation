@@ -149,6 +149,33 @@ body.dc-mode #qt th:nth-child(10), body.dc-mode #qt td:nth-child(10),
 body.dc-mode #qt th:nth-child(11), body.dc-mode #qt td:nth-child(11),
 body.dc-mode #qt th:nth-child(12), body.dc-mode #qt td:nth-child(12),
 body.dc-mode #qt th:nth-child(13), body.dc-mode #qt td:nth-child(13){ display:none !important; }
+
+/* ===== EESHA'S LIGHTS: plain black & white output (same look as Indent), no phone / email ===== */
+body.firm-eesha .company-header .contact{display:none!important}
+@media print{
+  body.firm-eesha .company-header{background:#fff!important;color:#000!important;border-bottom:2px solid #000!important}
+  body.firm-eesha .company-header h2{color:#000!important}
+  body.firm-eesha .company-header .tagline{color:#000!important}
+  body.firm-eesha .company-header .deal-line{background:none!important;color:#000!important;padding:2px 0!important}
+  body.firm-eesha #docTypeBanner{background:#fff!important;color:#000!important;border-bottom:1px solid #000!important}
+  body.firm-eesha th{background:#f0f0f0!important;color:#000!important;border:1px solid #000!important}
+  body.firm-eesha td{border:1px solid #000!important;color:#000!important}
+  body.firm-eesha tbody tr:nth-child(even){background:#fff!important}
+  body.firm-eesha .totals-table .grandtotal-row td,body.firm-eesha .totals-table .netpay-row td{background:#f0f0f0!important;color:#000!important;-webkit-text-fill-color:#000!important;font-weight:800!important}
+  body.firm-eesha .section-title,body.firm-eesha label{color:#000!important;border-left-color:#000!important}
+  body.firm-eesha .section-panel{background:#fff!important;border:1px solid #999!important}
+}
+body.pdf-export-mode.firm-eesha .company-header{background:#fff!important;color:#000!important;border-bottom:2px solid #000!important}
+body.pdf-export-mode.firm-eesha .company-header h2{color:#000!important}
+body.pdf-export-mode.firm-eesha .company-header .tagline{color:#000!important}
+body.pdf-export-mode.firm-eesha .company-header .deal-line{background:none!important;color:#000!important;padding:2px 0!important}
+body.pdf-export-mode.firm-eesha #docTypeBanner{background:#fff!important;color:#000!important;border-bottom:1px solid #000!important}
+body.pdf-export-mode.firm-eesha th{background:#f0f0f0!important;color:#000!important;border:1px solid #000!important}
+body.pdf-export-mode.firm-eesha td{border:1px solid #000!important;color:#000!important}
+body.pdf-export-mode.firm-eesha tbody tr:nth-child(even){background:#fff!important}
+body.pdf-export-mode.firm-eesha .totals-table .grandtotal-row td,body.pdf-export-mode.firm-eesha .totals-table .netpay-row td{background:#f0f0f0!important;color:#000!important;-webkit-text-fill-color:#000!important;font-weight:800!important}
+body.pdf-export-mode.firm-eesha .section-title,body.pdf-export-mode.firm-eesha label{color:#000!important;border-left-color:#000!important}
+body.pdf-export-mode.firm-eesha .section-panel{background:#fff!important;border:1px solid #999!important}
 </style>
 </head>
 <body>
@@ -186,7 +213,7 @@ function onFirmChange(k){
 function setFirm(k){
   if(!FIRMS[k]) k="SGE"; currentFirm=k;
   try{ localStorage.setItem("SSE_FIRM",k); }catch(e){}
-  const t=document.getElementById("firmTitle"); if(t) t.textContent="⚡ "+firmName();
+  document.body.classList.toggle("firm-eesha",k==="EESHA"); const t=document.getElementById("firmTitle"); if(t) t.textContent="⚡ "+firmName();
   const sel=document.getElementById("firmSelect"); if(sel) sel.value=k;
   document.title=(k==="EESHA"?"EESHA'S LIGHTS":"SSE")+" – Quotation Builder";
 }
@@ -1988,7 +2015,7 @@ function buildIndentDocPages(onlyGroup){
         <div style="text-align:center;border-bottom:3px solid #185FA5;padding-bottom:10px;margin-bottom:14px">
           <div style="font-size:19px;font-weight:800;letter-spacing:1px;color:#185FA5">${firmName()}</div>
           <div style="font-size:11px;color:#555">PLOT NO.19/P, SHOP NO.9, GROUND FLOOR, RAGHAVENDRA COLONY, SUCHITRA, HYDERABAD</div>
-          <div style="font-size:11px;color:#555">DASARI KRISHNA | PH: 9885750057 | krishnadsge@gmail.com</div>
+          ${currentFirm==="EESHA"?"":`<div style="font-size:11px;color:#555">DASARI KRISHNA | PH: 9885750057 | krishnadsge@gmail.com</div>`}
           <div style="font-size:15px;font-weight:700;margin-top:8px;text-transform:uppercase">Material Indent / Purchase Order — ${esc(g)}</div>
         </div>
         <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px">
@@ -2328,7 +2355,7 @@ function buildIndentPages(lastShortfalls,lastUntracked,tag){
         <div style="text-align:center;border-bottom:3px solid #185FA5;padding-bottom:10px;margin-bottom:14px">
           <div style="font-size:19px;font-weight:800;letter-spacing:1px;color:#185FA5">${firmName()}</div>
           <div style="font-size:11px;color:#555">PLOT NO.19/P, SHOP NO.9, GROUND FLOOR, RAGHAVENDRA COLONY, SUCHITRA, HYDERABAD</div>
-          <div style="font-size:11px;color:#555">DASARI KRISHNA | PH: 9885750057 | krishnadsge@gmail.com</div>
+          ${currentFirm==="EESHA"?"":`<div style="font-size:11px;color:#555">DASARI KRISHNA | PH: 9885750057 | krishnadsge@gmail.com</div>`}
           <div style="font-size:15px;font-weight:700;margin-top:8px;text-transform:uppercase">${tag?tag+" — ":""}Material Indent / Purchase Order — ${brand}</div>
         </div>
         <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px">
@@ -6533,9 +6560,98 @@ function updateBrandDiscSummary(){
   box.style.display="";
 }
 
+
+/* ===== EESHA'S LIGHTS — own plain quotation layout (like the Indent): centred black heading, simple info block,
+   plain bordered table, plain totals + terms. No colours, no phone / email. Used for Quotation, Cash Bill,
+   Proforma and Pre Billing when the firm is EESHA'S LIGHTS. SAI GANESH keeps the original blue layout. ===== */
+function eeshaPlainActive(){ return currentFirm==="EESHA" && ["QTN","CB","PI","PB"].indexOf(currentDocType)>-1; }
+function buildEeshaDocHTML(){
+  const E=v=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const T=id=>{ const e=document.getElementById(id); return e?(e.innerText||"").trim():""; };
+  const V=id=>{ const e=document.getElementById(id); return e?(e.value||"").trim():""; };
+  const shown=id=>{ const e=document.getElementById(id); return !!e && e.style.display!=="none"; };
+  const dash=x=>{ x=(x||"").trim(); return (x===""||x==="—"||x==="-")?"-":x; };
+  const rows=[...tbody.rows];
+  const showMrp=[...document.querySelectorAll("#qt th.mrpCol")].some(c=>c.style.display!=="none");
+  const showPerMtr=shown("perMtrHeader");
+  const showCd=shown("cdRateHeader");
+  const anyColour=rows.some(r=>dash(r.cells[4].innerText)!=="-");
+  const anyHsn=rows.some(r=>dash(r.cells[5].innerText)!=="-");
+  const anyCode=rows.some(r=>dash(r.cells[2].innerText)!=="-");
+  const cellS="border:1px solid #000;padding:5px 6px;font-size:11.5px";
+  const thS="border:1px solid #000;padding:6px 6px;font-size:11.5px;background:#f0f0f0;text-align:center";
+  let head=`<th style="${thS};width:5%">#</th><th style="${thS}">Brand</th>`+(anyCode?`<th style="${thS}">Item Code</th>`:"")+`<th style="${thS};width:30%">Item Description</th>`+(anyColour?`<th style="${thS}">Colour</th>`:"")+(anyHsn?`<th style="${thS}">HSN</th>`:"")+`<th style="${thS}">Unit</th><th style="${thS}">Qty</th>`+(showMrp?`<th style="${thS}">MRP</th><th style="${thS}">Disc%</th>`:"")+`<th style="${thS}">Net Rate</th>`+(showPerMtr?`<th style="${thS}">Per Mtr</th>`:"")+`<th style="${thS}">Amount</th>`+(showCd?`<th style="${thS}">After CD Rate</th>`:"");
+  const body=rows.map((r,i)=>{
+    const c=k=>(r.cells[k].innerText||"").trim();
+    return `<tr style="page-break-inside:avoid"><td style="${cellS};text-align:center">${i+1}</td><td style="${cellS};text-align:center">${E(dash(c(1)))}</td>`+(anyCode?`<td style="${cellS};text-align:center">${E(dash(c(2)))}</td>`:"")+`<td style="${cellS};text-align:left">${E(c(3))}</td>`+(anyColour?`<td style="${cellS};text-align:center">${E(dash(c(4)))}</td>`:"")+(anyHsn?`<td style="${cellS};text-align:center">${E(dash(c(5)))}</td>`:"")+`<td style="${cellS};text-align:center">${E(c(6))}</td><td style="${cellS};text-align:center">${E(c(7))}</td>`+(showMrp?`<td style="${cellS};text-align:right">${E(dash(c(8)))}</td><td style="${cellS};text-align:center">${E(dash(c(9)))}</td>`:"")+`<td style="${cellS};text-align:right">${E(dash(c(10)))}</td>`+(showPerMtr?`<td style="${cellS};text-align:right">${E(dash(c(11)))}</td>`:"")+`<td style="${cellS};text-align:right;font-weight:700">${E(c(12))}</td>`+(showCd?`<td style="${cellS};text-align:right">${E(r.querySelector(".cdRateCell")?r.querySelector(".cdRateCell").innerText:"-")}</td>`:"")+`</tr>`;
+  }).join("");
+  const label=DOC_TYPES[currentDocType].label;
+  const d=qdate.value?new Date(qdate.value).toLocaleDateString("en-IN"):"";
+  const info=(l,v)=>v?`<tr><td style="padding:3px 0;width:120px;vertical-align:top"><b>${l}</b></td><td style="padding:3px 0;width:10px;vertical-align:top">:</td><td style="padding:3px 0">${E(v).replace(/\n/g,"<br>")}</td></tr>`:"";
+  const ph=V("custPhone");
+  const left=info("To",V("custName"))+info("Address",V("custAddr"))+info("GSTIN",V("custGST"))+info("Kind Attn",V("custAttn"))+info("Phone",ph);
+  const right=info(DOC_TYPES[currentDocType].noLabel.replace(/ No$/,"")+" No",qno.value)+info("Date",d)+info("Vehicle No",V("custVehicle"));
+  const tot=(l,v,b)=>`<tr><td style="padding:4px 10px;border:1px solid #000;${b?"font-weight:800;background:#f0f0f0;":""}">${l}</td><td style="padding:4px 10px;border:1px solid #000;text-align:right;${b?"font-weight:800;background:#f0f0f0;":"font-weight:600;"}">${E(v)}</td></tr>`;
+  let totals=tot("Sub Total",T("sub"));
+  if(shown("cashDiscRow")) totals+=tot(E(T("cashDiscLabel")||"Cash Discount"),T("cashDiscAmt"))+(shown("taxableRow")?tot("Taxable Amount",T("taxableAmt")):"");
+  totals+=tot("GST 18%",T("gst"))+tot("Grand Total",T("gt"),true)+tot("Round Off",T("roundOff"));
+  if(shown("writeOffRow")) totals+=tot("Written Off (Round Off allowed)",T("writeOffAmtCell"));
+  totals+=tot("Net Payable",T("netPayable"),true);
+  const rem=shown("remarksRow")?T("tcBottomRemarks"):"";
+  const term=(l,v)=>`<tr><td style="padding:2px 0;width:100px;font-weight:700">${l}</td><td style="padding:2px 0;width:10px">:</td><td style="padding:2px 0">${E(v)}</td></tr>`;
+  const terms=term("PAYMENTS",T("tcBottomPayment"))+term("STOCK","EX STOCK")+term("VALIDITY",T("tcBottomValidity"))+term("TOLERANCE","+/- 5%")+term("DELIVERY","WITHIN 7 DAYS OF ORDER CONFIRMATION")+`<tr><td colspan="3" style="padding:2px 0;font-weight:800">TRANSPORTATION EXTRA</td></tr>`+(rem?term("REMARKS",rem):"");
+  const wire=document.getElementById("indWireSummary");
+  const wireHTML=(wire&&wire.style.display!=="none"&&wire.innerHTML.trim())?`<div style="margin-top:12px;page-break-inside:avoid">${wire.innerHTML}</div>`:"";
+  return `<div style="font-family:Arial,sans-serif;color:#000;padding:14px;background:#fff">
+    <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:10px;margin-bottom:14px">
+      <div style="font-size:19px;font-weight:800;letter-spacing:1px">${E(firmName())}</div>
+      <div style="font-size:11px;margin-top:2px">PLOT NO.19/P, SHOP NO.9, GROUND FLOOR, RAGHAVENDRA COLONY, SUCHITRA, HYDERABAD</div>
+      <div style="font-size:15px;font-weight:700;margin-top:8px;text-transform:uppercase">${E(label)}</div>
+    </div>
+    <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px"><tr>
+      <td style="width:58%;vertical-align:top;padding-right:10px"><table style="width:100%;border-collapse:collapse;font-size:12px">${left}</table></td>
+      <td style="vertical-align:top"><table style="width:100%;border-collapse:collapse;font-size:12px">${right}</table></td>
+    </tr></table>
+    <table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
+    ${wireHTML}
+    <div style="display:flex;gap:16px;align-items:flex-start;margin-top:12px;page-break-inside:avoid">
+      <table style="flex:1;border-collapse:collapse;font-size:11.5px">${terms}</table>
+      <table style="width:300px;border-collapse:collapse;font-size:12px">${totals}</table>
+    </div>
+    ${currentDocType==="QTN"?`<div style="font-size:10.5px;font-style:italic;margin-top:10px">"We hope you will find our prices competitive. Awaiting your valuable order."</div>`:""}
+    <div style="text-align:right;font-weight:700;margin-top:34px;font-size:12.5px">For ${E(firmName())}</div>
+    <div style="display:flex;justify-content:flex-end;margin-top:46px;font-size:12px"><div style="border-top:1px solid #000;padding-top:4px;width:200px;text-align:center">Authorised Signatory</div></div>
+  </div>`;
+}
+function printEeshaDoc(){
+  if(!tbody.rows.length){ alert("Add at least one item before printing."); return; }
+  const html=buildEeshaDocHTML();
+  const holder=window.open("","_blank");
+  if(!holder){ alert("Please allow pop-ups for this site, then try again."); return; }
+  holder.document.write(`<!DOCTYPE html><html><head><title>${exportFileName().replace(/[\/:]/g,"-")}</title>
+    <style>@page{ size:A4 portrait; margin:10mm; } *{ -webkit-print-color-adjust:exact; print-color-adjust:exact; } body{ font-family:Arial,sans-serif; color:#000; margin:0; padding:0; } thead{display:table-header-group}</style>
+    </head><body>${html}
+    <script>window.onload=function(){ setTimeout(function(){ window.print(); }, 200); }; window.onafterprint=function(){ window.close(); };<\/script>
+    </body></html>`);
+  holder.document.close();
+}
+function exportEeshaDocPDF(){
+  if(!tbody.rows.length){ alert("Add at least one item before exporting."); return; }
+  const el=document.getElementById("printArea");
+  const originalHTML=el.innerHTML, originalStyle=el.getAttribute("style")||"";
+  el.innerHTML=buildEeshaDocHTML();
+  el.style.boxShadow="none"; el.style.borderRadius="0"; el.style.background="#fff"; el.style.overflow="visible"; el.style.maxWidth="100%";
+  const opt={ margin:8, filename:exportFileName()+".pdf",
+    html2canvas:{ scale:2, useCORS:true, windowWidth:el.scrollWidth, scrollX:0, scrollY:0 },
+    jsPDF:{ unit:"mm", format:"a4", orientation:"portrait" },
+    pagebreak:{ mode:["css","legacy"], avoid:["tr"] } };
+  html2pdf().set(opt).from(el).save().then(()=>{ el.innerHTML=originalHTML; el.setAttribute("style",originalStyle); });
+}
+
 function printQuotation(){
   if(currentDocType==="DC"){ printDeliveryChallan(); return; }
   if(currentDocType==="IND"){ printIndentDocument(); return; }
+  if(eeshaPlainActive()){ printEeshaDoc(); return; }
   const originalTitle = document.title;
   document.title = exportFileName();
   window.print();
@@ -6602,7 +6718,7 @@ function buildDeliveryChallanHTML(){
       <div style="text-align:center;font-size:17px;font-weight:800;letter-spacing:1px;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:4px">DELIVERY CHALLAN</div>
       <div style="text-align:center;font-size:16px;font-weight:800;margin-top:6px">${firmName()}</div>
       <div style="text-align:center;font-size:11px;margin-top:2px">#Plot No. 19, Shop No. 9, Ground Floor, Raghavendra Colony, Suchitra, Quthbullapur Mandal</div>
-      <div style="text-align:center;font-size:11px;margin-bottom:10px">Medchal,Malkajgiri, Hyd. ,Ph:9885750057, E-mail: Krishnadsge@gmail.com</div>
+      <div style="text-align:center;font-size:11px;margin-bottom:10px">Medchal,Malkajgiri, Hyd.${currentFirm==="EESHA"?"":" ,Ph:9885750057, E-mail: Krishnadsge@gmail.com"}</div>
       <div style="width:100%;overflow:hidden;border:1px solid #000;margin-bottom:14px;font-size:12px;box-sizing:border-box">
         <div style="float:left;width:54%;padding:8px 10px;border-right:1px solid #000;box-sizing:border-box">
           <div style="font-weight:700">To</div>
@@ -6737,6 +6853,7 @@ function exportExcel(){
 function exportPDF(){
   if(currentDocType==="DC"){ exportDeliveryChallanPDF(); return; }
   if(currentDocType==="IND"){ exportIndentDocumentPDF(); return; }
+  if(eeshaPlainActive()){ exportEeshaDocPDF(); return; }
   document.body.classList.add("pdf-export-mode");
   document.querySelectorAll(".entry-only,.no-print").forEach(e=>e.classList.add("pdf-hide"));
   const el = document.getElementById("printArea");
