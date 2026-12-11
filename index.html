@@ -8405,5 +8405,159 @@ body:not(.pdf-export-mode) #qt td.stkq.stk-na::after{color:#888}
 })();
 </script>
 
+<script>
+/* ===== SWITCH BRAND (Regular quotation rows): e.g. POLYCAB ALU ARMOURED -> KEI / OCI / any brand in the price list.
+   Auto-switches when exactly ONE matching item exists in the new brand (same cores x size, ALU/CU, armoured/flexible, FRLS).
+   If there is no match (or several), a list opens so YOU select which item to use. Qty / unit are kept; discount % is
+   carried over (editable in the picker). ===== */
+(function(){
+  const esc=x=>String(x==null?"":x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const rootOf=k=>String(k||"").trim().toUpperCase().split(/[\s\-]+/)[0];
+  const norm=n=>String(n||"").toUpperCase().replace(/\bARMD\b/g,"ARMOURED").replace(/\bALUMINI?UM\b/g,"ALU").replace(/\bCOPPER\b/g,"CU").replace(/SQ\.?\s*MM/g,"SQMM").replace(/\s+/g," ").trim();
+  function sig(full){
+    const u=norm(full);
+    let m=u.match(/(\d+(?:\.\d+)?)\s*C\s*X\s*(\d+(?:\.\d+)?)/)||u.match(/(\d+(?:\.\d+)?)\s*CORE\s*X?\s*(\d+(?:\.\d+)?)/);
+    let cores="",size="";
+    if(m){ cores=String(parseFloat(m[1])); size=String(parseFloat(m[2])); }
+    else{ const q=u.match(/(\d+(?:\.\d+)?)\s*SQMM/); if(q){ cores="1"; size=String(parseFloat(q[1])); } }
+    return { cores, size,
+      mat:/\bALU\b/.test(u)?"ALU":(/\bCU\b/.test(u)?"CU":""),
+      arm:/ARMOURED/.test(u), flex:/FLEXIBLE/.test(u), frls:/FRLS|\bFR\b/.test(u), u };
+  }
+  function toks(u,rt){ return new Set(u.split(/[^A-Z0-9.]+/).filter(t=>t&&t!==rt&&t.length>1)); }
+  function rowInfo(r){
+    const desc=(r.cells[3].innerText||"").trim();
+    let key=null; for(const k of Object.keys(items||{})){ if((items[k]||[]).some(i=>String(i.name).trim()===desc)){ key=k; break; } }
+    return { desc, key, root:rootOf(key||r.cells[1].innerText), full:(key?key+" ":"")+desc };
+  }
+  function candidates(info,targetRoot){
+    const S=sig(info.full), st=toks(S.u,info.root), out=[];
+    Object.keys(items||{}).forEach(k=>{
+      if(rootOf(k)!==targetRoot) return;
+      (items[k]||[]).forEach(it=>{
+        const C=sig(k+" "+it.name), ct=toks(C.u,targetRoot);
+        const same=(S.cores&&S.cores===C.cores&&S.size===C.size);
+        let sc=(same?100:0)+(S.mat===C.mat?20:0)+(S.arm===C.arm?10:0)+(S.flex===C.flex?10:0)+(S.frls===C.frls?5:0);
+        let inter=0; st.forEach(t=>{ if(ct.has(t)) inter++; }); sc+=10*inter/Math.max(1,Math.max(st.size,ct.size));
+        const exact=S.cores ? (same&&S.mat===C.mat&&S.arm===C.arm&&S.flex===C.flex&&S.frls===C.frls)
+                            : (norm(it.name).replace(targetRoot,"").trim()===S.u.replace(info.root,"").trim());
+        out.push({key:k,item:it,score:sc,exact,text:norm(k+" "+it.name)});
+      });
+    });
+    return out.sort((a,b)=>b.score-a.score);
+  }
+  function overlay(inner){
+    const ov=document.createElement("div"); ov.className="no-print";
+    ov.style.cssText="position:fixed;inset:0;background:rgba(20,20,30,.55);z-index:2300;display:flex;align-items:center;justify-content:center;padding:10px";
+    ov.innerHTML='<div style="background:#fff;border-radius:10px;max-width:560px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.35);font-size:12.5px">'+inner+'</div>';
+    document.body.appendChild(ov); return ov;
+  }
+  const hdr=t=>'<div style="background:#1a3c6e;color:#fff;padding:11px 15px;font-weight:800;border-radius:10px 10px 0 0">'+t+'</div>';
+  function askTargetBrand(excludeRoot){
+    return new Promise(res=>{
+      const cnt={}; Object.keys(items||{}).forEach(k=>{ if((items[k]||[]).length){ const r=rootOf(k); cnt[r]=(cnt[r]||0)+items[k].length; } });
+      const roots=Object.keys(cnt).filter(r=>r!==excludeRoot).sort();
+      if(!roots.length){ alert("No other brand found in the price list."); res(null); return; }
+      const ov=overlay(hdr("&#128260; SWITCH TO WHICH BRAND?")+'<div style="padding:14px 15px"><select id="sbRoot" style="width:100%;padding:8px;font-size:14px;border:1px solid #c5d3e8;border-radius:6px">'+roots.map(r=>'<option value="'+esc(r)+'">'+esc(r)+' ('+cnt[r]+' items)</option>').join("")+'</select></div><div style="display:flex;gap:8px;padding:0 15px 14px"><button type="button" id="sbNo" style="flex:1;padding:9px;border:1px solid #c5d3e8;background:#fff;border-radius:6px;font-weight:700;cursor:pointer">CANCEL</button><button type="button" id="sbGo" style="flex:1;padding:9px;border:none;background:#1b7a4a;color:#fff;border-radius:6px;font-weight:800;cursor:pointer">NEXT</button></div>');
+      ov.querySelector("#sbNo").onclick=()=>{ ov.remove(); res(null); };
+      ov.querySelector("#sbGo").onclick=()=>{ const v=ov.querySelector("#sbRoot").value; ov.remove(); res(v); };
+    });
+  }
+  function pickItem(info,cands,msg,defDisc,defNet,canStop){
+    return new Promise(res=>{
+      let sel=null;
+      const ov=overlay(hdr("&#128260; SELECT ITEM")+
+        '<div style="padding:10px 15px 4px"><div style="color:#5a6a85">CURRENT: <b>'+esc(info.desc)+'</b></div><div style="margin:6px 0;padding:6px 8px;border-radius:6px;background:#fff3cd;color:#7a4b00;font-weight:700">'+esc(msg)+'</div>'+
+        '<input id="sbSearch" placeholder="Search in this brand... (e.g. 3.5CX95)" style="width:100%;padding:7px;border:1px solid #c5d3e8;border-radius:6px;margin-bottom:6px"></div>'+
+        '<div id="sbList" style="overflow:auto;flex:1;min-height:120px;max-height:38vh;margin:0 15px;border:1px solid #e1e8f3;border-radius:6px"></div>'+
+        '<div style="display:flex;gap:10px;padding:10px 15px 4px"><label style="flex:1">DISC %<input id="sbDisc" type="number" step="any" value="'+esc(defDisc)+'" style="width:100%;padding:6px;border:1px solid #c5d3e8;border-radius:6px"></label><label style="flex:1">OR NET RATE (per unit)<input id="sbNet" type="number" step="any" value="'+esc(defNet)+'" style="width:100%;padding:6px;border:1px solid #c5d3e8;border-radius:6px"></label></div>'+
+        '<div style="display:flex;gap:8px;padding:8px 15px 14px"><button type="button" id="sbSkip" style="flex:1;padding:9px;border:1px solid #c5d3e8;background:#fff;border-radius:6px;font-weight:700;cursor:pointer">'+(canStop?'SKIP THIS ITEM':'CANCEL')+'</button>'+(canStop?'<button type="button" id="sbStop" style="flex:1;padding:9px;border:1px solid #c0392b;color:#c0392b;background:#fff;border-radius:6px;font-weight:700;cursor:pointer">STOP</button>':'')+'<button type="button" id="sbApply" disabled style="flex:1;padding:9px;border:none;background:#1b7a4a;color:#fff;border-radius:6px;font-weight:800;cursor:pointer;opacity:.5">APPLY</button></div>');
+      const list=ov.querySelector("#sbList"), apply=ov.querySelector("#sbApply");
+      function render(){
+        const q=norm(ov.querySelector("#sbSearch").value).split(" ").filter(Boolean);
+        const shown=cands.filter(c=>q.every(t=>c.text.includes(t))).slice(0,80);
+        list.innerHTML=shown.length?shown.map(c=>{ const i=cands.indexOf(c); return '<div data-i="'+i+'" style="padding:7px 9px;border-bottom:1px solid #eef2f8;cursor:pointer;'+(sel===c?'background:#d9f2e3;':'')+'"><b>'+esc(c.item.name)+'</b>'+(c.exact?' <span style="color:#1b7a4a;font-weight:800">&#10003; MATCH</span>':'')+'<br><span style="color:#5a6a85">'+esc(c.key)+' &middot; MRP &#8377;'+esc(c.item.mrp)+'</span></div>'; }).join(""):'<div style="padding:12px;color:#5a6a85">No item found.</div>';
+      }
+      list.onclick=e=>{ const d=e.target.closest("[data-i]"); if(!d) return; sel=cands[+d.dataset.i]; apply.disabled=false; apply.style.opacity=1; render(); };
+      ov.querySelector("#sbSearch").oninput=render;
+      ov.querySelector("#sbSkip").onclick=()=>{ ov.remove(); res(null); };
+      if(canStop) ov.querySelector("#sbStop").onclick=()=>{ ov.remove(); res("stop"); };
+      apply.onclick=()=>{ const d=parseFloat(ov.querySelector("#sbDisc").value), n=parseFloat(ov.querySelector("#sbNet").value); ov.remove(); res({c:sel,disc:isNaN(d)?"":d,net:isNaN(n)?"":n}); };
+      render();
+    });
+  }
+  function applyToRow(r,c,disc,net){
+    const it=c.item, cells=r.cells, name=String(it.name).trim();
+    const unit=(cells[6].innerText||"").trim().toUpperCase(), qty=parseFloat(cells[7].innerText)||0;
+    const isWire=isWireOrCableItemName(name);
+    const len=getCoilLength(name)||parseFloat(r.dataset.coilLen)||0;
+    const coilMRP=parseFloat(it.mrp)||0;
+    let unitMRP=coilMRP, perMtr="-";
+    if(isWire&&unit==="MTRS") unitMRP=coilMRP/(len||1);
+    const d=parseFloat(disc), n=parseFloat(net);
+    const rate=(n>0)?n:(unitMRP-unitMRP*(isNaN(d)?0:d)/100);
+    const dispBrand=getDisplayBrand(c.key);
+    if(!cfOverCapConfirm(c.key,name,unitMRP,rate)) return false;
+    if(isWire&&unit!=="MTRS"&&len>0) perMtr=(rate/len).toFixed(2);
+    const mrpTxt=(isWire&&unit==="MTRS")?unitMRP.toFixed(2):String(unitMRP);
+    const netMode=(n>0);
+    r.dataset.coilLen=(isWire&&len>0)?len:"";
+    r.dataset.brand=dispBrand; r.dataset.mrpRaw=mrpTxt;
+    r.dataset.discMode=netMode?"net":"pct"; r.dataset.discRaw=netMode?rate.toFixed(2):(isNaN(d)?0:d);
+    cells[1].innerText=dispBrand;
+    cells[2].innerText=escItemCode(it.itemCode||"")||"-";
+    cells[3].innerText=name;
+    cells[5].innerText=it.hsn||getHSN(c.key,name)||"-";
+    const vis=isBrandMrpVisible(dispBrand);
+    cells[8].innerText=vis?mrpTxt:"-";
+    cells[9].innerText=(vis&&!netMode)?String(r.dataset.discRaw):"-";
+    cells[10].innerText=rate.toFixed(2);
+    cells[11].innerText=perMtr;
+    cells[12].innerText=(qty*rate).toFixed(2);
+    return true;
+  }
+  async function switchOne(r,root,bulk){
+    const info=rowInfo(r); if(info.root===root) return "same";
+    const cands=candidates(info,root); if(!cands.length){ alert("No items found under "+root+"."); return "skip"; }
+    const exact=cands.filter(c=>c.exact);
+    const pct=(r.dataset.discMode!=="net");
+    const defDisc=pct&&r.dataset.discRaw!==undefined&&r.dataset.discRaw!=="-"?r.dataset.discRaw:"";
+    if(exact.length===1&&pct){ return applyToRow(r,exact[0],defDisc,"")?"ok":"skip"; }
+    const msg=exact.length>1?"SEVERAL MATCHES FOUND - PLEASE SELECT ONE":(exact.length===1?"MATCH FOUND - ENTER NET RATE, THEN APPLY":"NO EXACT MATCH IN "+root+" - PLEASE SELECT WHICH ONE TO USE");
+    const ordered=exact.length===1?exact.concat(cands.filter(c=>!c.exact)):cands;
+    const pick=await pickItem(info,ordered,msg,defDisc,pct?"":(r.cells[10].innerText||"").trim(),bulk);
+    if(pick==="stop") return "stop";
+    if(!pick||!pick.c) return "skip";
+    return applyToRow(r,pick.c,pick.disc,pick.net)?"ok":"skip";
+  }
+  window.switchBrandRow=async function(btn){
+    const r=btn.closest("tr"); const info=rowInfo(r);
+    const root=await askTargetBrand(info.root); if(!root) return;
+    const st=await switchOne(r,root,false);
+    if(st==="ok") calc();
+  };
+  window.switchBrandAll=async function(){
+    const rows=[...tbody.rows]; if(!rows.length){ alert("No items in the quotation."); return; }
+    const root=await askTargetBrand(""); if(!root) return;
+    let ok=0,skip=0;
+    for(const r of rows){
+      const st=await switchOne(r,root,true);
+      if(st==="stop") break; if(st==="ok") ok++; else if(st==="skip") skip++;
+    }
+    calc(); alert(ok+" item(s) switched to "+root+(skip?"\n"+skip+" item(s) left unchanged.":""));
+  };
+  function decorate(){
+    [...tbody.rows].forEach(r=>{
+      const last=r.cells[r.cells.length-1]; if(!last||!last.classList.contains("no-print")||last.querySelector(".btn-switch-brand")) return;
+      const b=document.createElement("button"); b.type="button"; b.className="btn-switch-brand"; b.textContent="\uD83D\uDD04 Brand"; b.title="Switch this item to another brand"; b.onclick=function(){ switchBrandRow(this); };
+      last.appendChild(b);
+    });
+  }
+  new MutationObserver(decorate).observe(tbody,{childList:true});
+  decorate();
+  const t=document.getElementById("itemsTitle");
+  if(t){ const b=document.createElement("button"); b.type="button"; b.className="no-print"; b.textContent="\uD83D\uDD04 SWITCH BRAND (ALL ITEMS)"; b.style.cssText="margin:0 0 8px;padding:6px 12px;font-size:12px;font-weight:800;border:1.5px solid #1a3c6e;color:#1a3c6e;background:#fff;border-radius:6px;cursor:pointer"; b.onclick=switchBrandAll; t.insertAdjacentElement("afterend",b); }
+})();
+</script>
 </body>
 </html>
