@@ -8413,22 +8413,40 @@ body:not(.pdf-export-mode) #qt td.stkq.stk-na::after{color:#888}
 (function(){
   const esc=x=>String(x==null?"":x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
   const rootOf=k=>String(k||"").trim().toUpperCase().split(/[\s\-]+/)[0];
-  const norm=n=>String(n||"").toUpperCase().replace(/\bARMD\b/g,"ARMOURED").replace(/\bALUMINI?UM\b/g,"ALU").replace(/\bCOPPER\b/g,"CU").replace(/SQ\.?\s*MM/g,"SQMM").replace(/\s+/g," ").trim();
+  const norm=n=>String(n||"").toUpperCase()
+    .replace(/3\s*[- ]?\s*1\/2|3\s*\u00BD/g,"3.5")
+    .replace(/\bUN[\s-]?(ARMOURED|ARMORED|ARMD|ARM)\b/g,"UNARM")
+    .replace(/\b(ARMORED|ARMD|ARM)\b/g,"ARMOURED")
+    .replace(/\b(ALUMINIUM|ALUMINUM|AL)\b/g,"ALU")
+    .replace(/\bCOPPER\b/g,"CU")
+    .replace(/SQ\.?\s*MM/g,"SQMM")
+    .replace(/\s+/g," ").trim();
   function sig(full){
     const u=norm(full);
-    let m=u.match(/(\d+(?:\.\d+)?)\s*C\s*X\s*(\d+(?:\.\d+)?)/)||u.match(/(\d+(?:\.\d+)?)\s*CORE\s*X?\s*(\d+(?:\.\d+)?)/);
+    const N="(\\d+(?:\\.\\d+)?)";
     let cores="",size="";
+    const r=u.match(new RegExp(N+"\\s*(?:SQMM)?\\s*[X\u00D7*]\\s*"+N+"\\s*(?:CORES?|C)\\b"));  /* 2.5X4CORE = size x cores */
+    let m=r?[r[0],r[2],r[1]]:u.match(new RegExp(N+"\\s*(?:CORES?|C)\\s*[X\u00D7*]?\\s*"+N));           /* 3.5CX95, 4 CORE 16 */
+    if(!m&&/SQMM|CABLE|ARMOURED|UNARM|FLEXIBLE/.test(u)) m=u.match(new RegExp(N+"\\s*[X\u00D7*]\\s*"+N));  /* 3.5X95 */
     if(m){ cores=String(parseFloat(m[1])); size=String(parseFloat(m[2])); }
-    else{ const q=u.match(/(\d+(?:\.\d+)?)\s*SQMM/); if(q){ cores="1"; size=String(parseFloat(q[1])); } }
+    else{
+      const q=u.match(new RegExp(N+"\\s*SQMM"));
+      if(q){
+        const c=u.match(new RegExp(N+"\\s*(?:CORES?|C)\\b"));                       /* 95SQMM 3.5 CORE */
+        cores=c?String(parseFloat(c[1])):"1"; size=String(parseFloat(q[1]));
+      }
+    }
     return { cores, size,
       mat:/\bALU\b/.test(u)?"ALU":(/\bCU\b/.test(u)?"CU":""),
-      arm:/ARMOURED/.test(u), flex:/FLEXIBLE/.test(u), frls:/FRLS|\bFR\b/.test(u), u };
+      arm:/\bARMOURED\b/.test(u), flex:/FLEXIBLE/.test(u), frls:/FRLS|\bFR\b/.test(u), u };
   }
   function toks(u,rt){ return new Set(u.split(/[^A-Z0-9.]+/).filter(t=>t&&t!==rt&&t.length>1)); }
   function rowInfo(r){
     const desc=(r.cells[3].innerText||"").trim();
-    let key=null; for(const k of Object.keys(items||{})){ if((items[k]||[]).some(i=>String(i.name).trim()===desc)){ key=k; break; } }
-    return { desc, key, root:rootOf(key||r.cells[1].innerText), full:(key?key+" ":"")+desc };
+    /* several brands use the SAME item name, so look only inside the brand shown on this row */
+    const own=rootOf(r.dataset.brand||r.cells[1].innerText);
+    const key=Object.keys(items||{}).find(k=>rootOf(k)===own&&(items[k]||[]).some(i=>String(i.name).trim()===desc))||null;
+    return { desc, key, root:own, full:(key?key+" ":"")+desc };
   }
   function candidates(info,targetRoot){
     const S=sig(info.full), st=toks(S.u,info.root), out=[];
@@ -8465,7 +8483,7 @@ body:not(.pdf-export-mode) #qt td.stkq.stk-na::after{color:#888}
   }
   function pickItem(info,cands,msg,defDisc,defNet,canStop){
     return new Promise(res=>{
-      let sel=null;
+      let sel=(cands.filter(c=>c.exact).length===1)?cands.find(c=>c.exact):null;
       const ov=overlay(hdr("&#128260; SELECT ITEM")+
         '<div style="padding:10px 15px 4px"><div style="color:#5a6a85">CURRENT: <b>'+esc(info.desc)+'</b></div><div style="margin:6px 0;padding:6px 8px;border-radius:6px;background:#fff3cd;color:#7a4b00;font-weight:700">'+esc(msg)+'</div>'+
         '<input id="sbSearch" placeholder="Search in this brand... (e.g. 3.5CX95)" style="width:100%;padding:7px;border:1px solid #c5d3e8;border-radius:6px;margin-bottom:6px"></div>'+
@@ -8482,8 +8500,9 @@ body:not(.pdf-export-mode) #qt td.stkq.stk-na::after{color:#888}
       ov.querySelector("#sbSearch").oninput=render;
       ov.querySelector("#sbSkip").onclick=()=>{ ov.remove(); res(null); };
       if(canStop) ov.querySelector("#sbStop").onclick=()=>{ ov.remove(); res("stop"); };
-      apply.onclick=()=>{ const d=parseFloat(ov.querySelector("#sbDisc").value), n=parseFloat(ov.querySelector("#sbNet").value); ov.remove(); res({c:sel,disc:isNaN(d)?"":d,net:isNaN(n)?"":n}); };
-      render();
+      apply.onclick=()=>{ const d=parseFloat(ov.querySelector("#sbDisc").value), n=parseFloat(ov.querySelector("#sbNet").value); if(isNaN(d)&&!(n>0)){ alert("Enter DISC % or NET RATE."); return; } ov.remove(); res({c:sel,disc:isNaN(d)?"":d,net:isNaN(n)?"":n}); };
+      if(sel){ apply.disabled=false; apply.style.opacity=1; }
+      render(); ov.querySelector("#sbDisc").focus();
     });
   }
   function applyToRow(r,c,disc,net){
@@ -8516,27 +8535,29 @@ body:not(.pdf-export-mode) #qt td.stkq.stk-na::after{color:#888}
     cells[12].innerText=(qty*rate).toFixed(2);
     return true;
   }
+  let lastDisc={};
   async function switchOne(r,root,bulk){
     const info=rowInfo(r); if(info.root===root) return "same";
     const cands=candidates(info,root); if(!cands.length){ alert("No items found under "+root+"."); return "skip"; }
     const exact=cands.filter(c=>c.exact);
-    const pct=(r.dataset.discMode!=="net");
-    const defDisc=pct&&r.dataset.discRaw!==undefined&&r.dataset.discRaw!=="-"?r.dataset.discRaw:"";
-    if(exact.length===1&&pct){ return applyToRow(r,exact[0],defDisc,"")?"ok":"skip"; }
-    const msg=exact.length>1?"SEVERAL MATCHES FOUND - PLEASE SELECT ONE":(exact.length===1?"MATCH FOUND - ENTER NET RATE, THEN APPLY":"NO EXACT MATCH IN "+root+" - PLEASE SELECT WHICH ONE TO USE");
-    const ordered=exact.length===1?exact.concat(cands.filter(c=>!c.exact)):cands;
-    const pick=await pickItem(info,ordered,msg,defDisc,pct?"":(r.cells[10].innerText||"").trim(),bulk);
+    const msg=exact.length>1?"SEVERAL MATCHES FOUND - SELECT ONE":(exact.length===1?"CHECK ITEM, ENTER DISCOUNT, THEN APPLY":"NO EXACT MATCH IN "+root+" - SELECT THE ITEM");
+    const ordered=exact.concat(cands.filter(c=>!c.exact));
+    /* old brand's discount is NOT copied; the last one typed for this new brand is pre-filled */
+    const pick=await pickItem(info,ordered,msg,lastDisc[root]!==undefined?lastDisc[root]:"","",bulk);
     if(pick==="stop") return "stop";
     if(!pick||!pick.c) return "skip";
+    if(pick.disc!=="") lastDisc[root]=pick.disc;
     return applyToRow(r,pick.c,pick.disc,pick.net)?"ok":"skip";
   }
   window.switchBrandRow=async function(btn){
+    lastDisc={};
     const r=btn.closest("tr"); const info=rowInfo(r);
     const root=await askTargetBrand(info.root); if(!root) return;
     const st=await switchOne(r,root,false);
     if(st==="ok") calc();
   };
   window.switchBrandAll=async function(){
+    lastDisc={};
     const rows=[...tbody.rows]; if(!rows.length){ alert("No items in the quotation."); return; }
     const root=await askTargetBrand(""); if(!root) return;
     let ok=0,skip=0;
