@@ -305,6 +305,9 @@ setFirm(currentFirm);
       <button type="button" onclick="openBulkDisc()" style="font-size:11px;padding:4px 10px;background:#b8590a;color:#fff;border:none;border-radius:4px;cursor:pointer">✏️ Bulk Discount Edit</button>
       <button type="button" onclick="openDcDashboard()" style="font-size:11px;padding:4px 10px;background:#8a5a00;color:#fff;border:none;border-radius:4px;cursor:pointer">🚚 DC Billing Dashboard</button>
       <button type="button" onclick="openIndentDashboard()" style="font-size:11px;padding:4px 10px;background:#5b2a86;color:#fff;border:none;border-radius:4px;cursor:pointer">📋 Indent Dashboard</button>
+      <button type="button" onclick="openBalanceDash()" style="font-size:11px;padding:4px 10px;background:#1b6b5a;color:#fff;border:none;border-radius:4px;cursor:pointer">📦 Balance Material</button>
+      <button type="button" onclick="convertToPO()" style="font-size:11px;padding:4px 10px;background:#6d4c00;color:#fff;border:none;border-radius:4px;cursor:pointer">🔁 Convert to PO</button>
+      <button type="button" onclick="openQtnSupply()" style="font-size:11px;padding:4px 10px;background:#2e7d32;color:#fff;border:none;border-radius:4px;cursor:pointer">🚚 Material Supplied</button>
       <button type="button" onclick="openPartyHistory()" style="font-size:11px;padding:4px 10px;background:#1a3c6e;color:#fff;border:none;border-radius:4px;cursor:pointer">📜 Party History</button>
       <button type="button" onclick="openDeletedQuotations()" style="font-size:11px;padding:4px 10px;background:#c0392b;color:#fff;border:none;border-radius:4px;cursor:pointer">🗑️ Deleted Quotations</button>
       <button type="button" onclick="openItemSearch()" style="font-size:11px;padding:4px 10px;background:#6a1b9a;color:#fff;border:none;border-radius:4px;cursor:pointer">🔍 Item Search</button>
@@ -342,9 +345,18 @@ setFirm(currentFirm);
       </div>
     </div>
     <div class="customer-grid" style="margin-top:8px">
-      <div><label>🚚 Delivery At (Site)</label><input type="text" id="indSite" autocomplete="off" placeholder="Type delivery site / address"></div>
+      <div><label>🚚 Delivery At (Site)</label><input type="text" id="indSite" autocomplete="off" placeholder="Site name"></div>
       <div><label>📞 Site Phone</label><input type="text" id="indSitePhone" autocomplete="off" placeholder="Site contact number"></div>
     </div>
+    <div class="customer-grid" style="margin-top:8px">
+      <div><label>🏷️ SPA Number</label><input type="text" id="indSpaNo" autocomplete="off" placeholder="SPA number"></div>
+      <div><label>🔢 Lot Number(s)</label><input type="text" id="indLotNo" autocomplete="off" placeholder="e.g. 1/2/3"></div>
+    </div>
+    <div style="margin-top:8px">
+      <label>📍 Delivery Address</label>
+      <textarea id="indDelAddr" rows="3" autocomplete="off" placeholder="Full delivery address" style="width:100%;box-sizing:border-box;resize:vertical;font-family:inherit;font-size:13px;padding:7px 9px;border:1px solid #c5d3e8;border-radius:6px"></textarea>
+    </div>
+    <div style="margin-top:8px"><button type="button" onclick="openIndentReceipt()" style="font-size:11px;padding:4px 10px;background:#1b7a4a;color:#fff;border:none;border-radius:4px;cursor:pointer">📥 Material Received / Pending</button></div>
     <div id="indQtnInfo" style="display:none;margin-top:8px;padding:8px 10px;background:#e8f5ee;border:1px solid #9fd3b5;border-radius:6px;font-size:12px;align-items:center;gap:10px;flex-wrap:wrap">
       <span id="indQtnInfoText" style="flex:1;font-weight:600;color:#14573a"></span>
       <button type="button" onclick="openIndItemPicker()" style="background:#1b7a4a;color:#fff">☑ Pick items from this quotation</button>
@@ -1960,7 +1972,8 @@ function recordIndentFromDoc(docNo){
 function indDeliveryInfo(){
   const site=((document.getElementById("indSite")||{}).value||"").trim();
   const phone=((document.getElementById("indSitePhone")||{}).value||"").trim();
-  return {site,phone};
+  const val=id=>((document.getElementById(id)||{}).value||"").trim();
+  return {site,phone,spa:val("indSpaNo"),lot:val("indLotNo"),addr:val("indDelAddr")};
 }
 function buildIndentDocPages(onlyGroup){
   const esc=v=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -2016,11 +2029,15 @@ function buildIndentDocPages(onlyGroup){
           <div style="font-size:19px;font-weight:800;letter-spacing:1px;color:#185FA5">${firmName()}</div>
           <div style="font-size:11px;color:#555">PLOT NO.19/P, SHOP NO.9, GROUND FLOOR, RAGHAVENDRA COLONY, SUCHITRA, HYDERABAD</div>
           ${currentFirm==="EESHA"?"":`<div style="font-size:11px;color:#555">DASARI KRISHNA | PH: 9885750057 | krishnadsge@gmail.com</div>`}
-          <div style="font-size:15px;font-weight:700;margin-top:8px;text-transform:uppercase">Material Indent / Purchase Order — ${esc(g)}</div>
+          <div style="font-size:15px;font-weight:700;margin-top:8px;text-transform:uppercase">${(window.supplierPO&&window.supplierPO())?"Purchase Order":"Material Indent / Purchase Order"} — ${esc(g)}</div>
         </div>
         <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px">
-          <tr><td style="padding:3px 0"><b>Indent No:</b> ${esc(docNo||"-")}</td><td style="padding:3px 0"><b>Date:</b> ${dateStr}</td></tr>${(()=>{ const di=indDeliveryInfo(); return (di.site||di.phone)?`
-          <tr><td style="padding:3px 0"><b>Delivery At (Site):</b> ${esc(di.site||"-")}</td><td style="padding:3px 0"><b>Phone:</b> ${esc(di.phone||"-")}</td></tr>`:""; })()}
+          <tr><td style="padding:3px 0"><b>Indent No:</b> ${esc(docNo||"-")}</td><td style="padding:3px 0"><b>Date:</b> ${dateStr}</td></tr>${(()=>{ const di=indDeliveryInfo(); let h="";
+            const po=window.supplierPO&&window.supplierPO(); if(po) h+=`<tr><td style="padding:3px 0"><b>PO No:</b> ${esc(po.po_no)}</td><td style="padding:3px 0"><b>PO Date:</b> ${esc(po.po_date.split("-").reverse().join("/"))}</td></tr>`;
+            if(di.spa||di.lot) h+=`<tr><td style="padding:3px 0"><b>SPA No:</b> ${esc(di.spa||"-")}</td><td style="padding:3px 0"><b>Lot No:</b> ${esc(di.lot||"-")}</td></tr>`;
+            if(di.site||di.phone) h+=`<tr><td style="padding:3px 0"><b>Delivery At (Site):</b> ${esc(di.site||"-")}</td><td style="padding:3px 0"><b>Phone:</b> ${esc(di.phone||"-")}</td></tr>`;
+            if(di.addr) h+=`<tr><td colspan="2" style="padding:3px 0"><b>Delivery Address:</b> ${esc(di.addr).replace(/\n/g,"<br>")}</td></tr>`;
+            return h; })()}
         </table>
         <table style="width:100%;border-collapse:collapse;font-size:12px">
           <thead><tr style="background:#f0f4fa">
@@ -2140,7 +2157,7 @@ function _exportIndentExcelBrandWise(){
   const num=v=>parseFloat(String(v==null?"":v).replace(/[₹,\s]/g,""))||0;
   names.forEach((g,i)=>setTimeout(()=>{
     const head=["S.No","Brand / Line","Item Code","Description","Colour","Unit","Qty"].concat(showRates?["Net Rate","Amount"]:[]);
-    const data=[[firmName()],["Material Indent / Purchase Order — "+g],[],["Indent No",qno.value,"Date",qdate.value],["Delivery At (Site)",indDeliveryInfo().site,"Phone",indDeliveryInfo().phone],["Supplier",(!indHasAssign()&&names.length===1&&custName.value)?custName.value:g],[],head];
+    const data=[[firmName()],["Material Indent / Purchase Order — "+g],[],["Indent No",qno.value,"Date",qdate.value],["SPA No",indDeliveryInfo().spa,"Lot No",indDeliveryInfo().lot],["Delivery At (Site)",indDeliveryInfo().site,"Phone",indDeliveryInfo().phone],["Delivery Address",indDeliveryInfo().addr],["Supplier",(!indHasAssign()&&names.length===1&&custName.value)?custName.value:g],[],head];
     let total=0;
     groups[g].forEach((c,k)=>{
       const row=[k+1,c[1].innerText.trim(),c[2].innerText.trim(),c[3].innerText.trim(),c[4].innerText.trim(),c[6].innerText.trim(),c[7].innerText.trim()];
@@ -4081,6 +4098,7 @@ async function reopenQuotation(id){
       onIndForChange();
       if(document.getElementById("indSite")) document.getElementById("indSite").value=ij.indSite||"";
       if(document.getElementById("indSitePhone")) document.getElementById("indSitePhone").value=ij.indSitePhone||"";
+      [["indSpaNo",ij.indSpaNo],["indLotNo",ij.indLotNo],["indDelAddr",ij.indDelAddr]].forEach(([id,v])=>{ const e=document.getElementById(id); if(e) e.value=v||""; });
       if(document.getElementById("remarksInput")) document.getElementById("remarksInput").value=ij.remarks||"";
     }catch(e){ /* older indent saved before this field existed — leave blank */ }
   }
@@ -4637,7 +4655,7 @@ function onIndForChange(){
 function resetIndFor(){
   const a=document.getElementById("indFor"), b=document.getElementById("indForName");
   if(a) a.value=""; if(b) b.value=""; indPick=null; showIndQtnInfo(); onIndForChange();
-  ["indSite","indSitePhone"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; });
+  ["indSite","indSitePhone","indSpaNo","indLotNo","indDelAddr"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; });
 }
 /* Quotation list picker: Customer name / site is fetched from saved quotations (QTN / PI / CB) */
 let indQtnList=null, indQtnLoadedAt=0, indPick=null;   // indPick={id,doc_no,cust_name}
@@ -4741,6 +4759,7 @@ function indRemarksJSON(){
     indRef:indPick?indPick.doc_no:"", indRefId:indPick?indPick.id:"",
     indSite:((document.getElementById("indSite")||{}).value||"").trim(),
     indSitePhone:((document.getElementById("indSitePhone")||{}).value||"").trim(),
+    indSpaNo:indDeliveryInfo().spa, indLotNo:indDeliveryInfo().lot, indDelAddr:indDeliveryInfo().addr,
     remarks:(document.getElementById("remarksInput")||{}).value||""});
 }
 /* ---- CUSTOMER RETURN (credit note): items picked from ONE OR MORE Cash Bills, or typed in when there is no bill ---- */
@@ -8578,6 +8597,192 @@ body:not(.pdf-export-mode) #qt td.stkq.stk-na::after{color:#888}
   decorate();
   const t=document.getElementById("itemsTitle");
   if(t){ const b=document.createElement("button"); b.type="button"; b.className="no-print"; b.textContent="\uD83D\uDD04 SWITCH BRAND (ALL ITEMS)"; b.style.cssText="margin:0 0 8px;padding:6px 12px;font-size:12px;font-weight:800;border:1.5px solid #1a3c6e;color:#1a3c6e;background:#fff;border-radius:6px;cursor:pointer"; b.onclick=switchBrandAll; t.insertAdjacentElement("afterend",b); }
+})();
+</script>
+
+<script>
+/* ===== BALANCE MATERIAL: quotation supplies + indent receiving shortcut ===== */
+(function(){
+const BM={quotes:[],log:[],open:null,search:"",tab:"cust",po:new Map()};
+const $=id=>document.getElementById(id);
+const esc=v=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const num=v=>parseFloat(String(v==null?"":v).replace(/,/g,""))||0;
+const r3=n=>Math.round(n*1000)/1000;
+const key=it=>[it.brand,it.itemCode,it.description,it.colour,it.unit].map(v=>String(v||"").trim().toUpperCase()).join("|");
+const COLS="id,doc_type,doc_no,doc_date,cust_name,doc_status,items";
+
+async function loadLog(){
+  let all=[],from=0;
+  while(true){
+    const r=await sb.from("qtn_supply").select("*").order("created_at").order("id").range(from,from+999);
+    if(r.error) throw r.error;
+    all=all.concat(r.data); if(r.data.length<1000) return all; from+=1000;
+  }
+}
+function lines(q){
+  const m=new Map();
+  (Array.isArray(q.items)?q.items:[]).forEach(it=>{
+    const k=key(it), x=m.get(k)||{k,desc:it.description||"",brand:it.brand||"",colour:it.colour||"",unit:it.unit||"",ord:0,got:0};
+    x.ord=r3(x.ord+num(it.qty)); m.set(k,x);
+  });
+  BM.log.filter(l=>String(l.quotation_id)===String(q.id)).forEach(l=>{ const x=m.get(l.item_key); if(x) x.got=r3(x.got+num(l.qty)); });
+  return [...m.values()].map(x=>Object.assign(x,{bal:Math.max(0,r3(x.ord-x.got))}));
+}
+async function loadPO(){
+  let from=0; const m=new Map();
+  while(true){
+    const r=await sb.from("qtn_po").select("*").order("quotation_id").range(from,from+999);
+    if(r.error) throw r.error;
+    r.data.forEach(x=>m.set(String(x.quotation_id),x)); if(r.data.length<1000) break; from+=1000;
+  }
+  BM.po=m;
+}
+async function load(extraId){
+  BM.log=await loadLog(); await loadPO();
+  try{ await indRefresh(); }catch(e){}
+  const ids=new Set(BM.log.map(l=>String(l.quotation_id))); BM.po.forEach((v,k)=>{ if(v.kind==="CUST") ids.add(k); }); if(extraId) ids.add(String(extraId));
+  const found=new Map();
+  let from=0;
+  while(true){
+    const r=await sb.from("quotations").select(COLS).eq("doc_status","Confirmed").in("doc_type",["QTN","PI"]).order("id").range(from,from+999);
+    if(r.error) throw r.error;
+    r.data.forEach(q=>found.set(String(q.id),q)); if(r.data.length<1000) break; from+=1000;
+  }
+  const rest=[...ids].filter(i=>!found.has(i));
+  for(let i=0;i<rest.length;i+=100){
+    const r=await sb.from("quotations").select(COLS).in("id",rest.slice(i,i+100));
+    if(r.error) throw r.error;
+    r.data.forEach(q=>found.set(String(q.id),q));
+  }
+  BM.quotes=[...found.values()].filter(q=>q.doc_status!=="Cancelled"&&["QTN","PI"].includes(q.doc_type)).sort((a,b)=>String(b.doc_date).localeCompare(String(a.doc_date)));
+}
+function shell(){
+  if($("bmDash")) return;
+  const d=document.createElement("div"); d.id="bmDash"; d.className="no-print";
+  d.style.cssText="position:fixed;inset:0;z-index:9000;background:#f4f7fb;color:#1a1a2e;overflow:auto;padding:14px";
+  d.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><strong style="font-size:16px;margin-right:auto">📦 Balance Material Dashboard</strong><button type="button" id="bmTabC">Customer POs (to supply)</button><button type="button" id="bmTabS">Supplier POs (to receive)</button><button type="button" id="bmRef">Refresh</button><button type="button" id="bmXls">Excel</button><button type="button" id="bmClose">Close</button></div>'+
+    '<input id="bmSearch" placeholder="Search customer / quotation no / item" style="width:100%;box-sizing:border-box;margin:10px 0;padding:8px">'+
+    '<div id="bmBody"></div>';
+  document.body.appendChild(d);
+  $("bmClose").onclick=()=>d.remove();
+  $("bmXls").onclick=excel;
+  $("bmTabC").onclick=()=>{ BM.tab="cust"; BM.open=null; render(); };
+  $("bmTabS").onclick=()=>{ BM.tab="sup"; BM.open=null; render(); };
+  $("bmRef").onclick=()=>refresh();
+  $("bmSearch").oninput=e=>{ BM.search=e.target.value.toLowerCase(); render(); };
+  $("bmSearch").value=BM.search;
+}
+const poNo=id=>(BM.po.get(String(id))||{}).po_no||"";
+const shown=()=>BM.quotes.filter(q=>!BM.search||[q.cust_name,q.doc_no,poNo(q.id),...lines(q).map(l=>l.desc)].join(" ").toLowerCase().includes(BM.search));
+const th='style="border:1px solid #c5d3e8;padding:6px;background:#eef3fb;text-align:left"', td='style="border:1px solid #dde5f0;padding:6px"';
+
+function render(){
+  const b=$("bmBody"); if(!b) return;
+  for(const [id,t] of [["bmTabC","cust"],["bmTabS","sup"]]){ $(id).style.background=BM.tab===t?"#1a3c6e":"#fff"; $(id).style.color=BM.tab===t?"#fff":"#1a3c6e"; }
+  if(BM.tab==="sup") return supplier(b);
+  if(BM.open) return detail(b);
+  const list=shown();
+  b.innerHTML=list.length?'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px;background:#fff"><tr><th '+th+'>Quotation</th><th '+th+'>Customer</th><th '+th+'>Customer PO</th><th '+th+'>Ordered</th><th '+th+'>Supplied</th><th '+th+'>Balance</th><th '+th+'></th></tr>'+
+    list.map(q=>{ const l=lines(q), s=f=>r3(l.reduce((t,x)=>t+x[f],0)), bal=s("bal");
+      return '<tr><td '+td+'><b>'+esc(q.doc_no)+'</b><br><small>'+esc(q.doc_date)+'</small></td><td '+td+'>'+esc(q.cust_name)+'</td><td '+td+'>'+esc(poNo(q.id)||"Not entered")+'</td><td '+td+'>'+s("ord")+'</td><td '+td+'>'+s("got")+'</td><td '+td+'><b style="color:'+(bal?"#c0392b":"#1b7a4a")+'">'+(bal||"Completed")+'</b></td><td '+td+'><button type="button" data-open="'+esc(q.id)+'">Open</button></td></tr>'; }).join("")+'</table></div>'
+    :'<p>Nothing to show. Open a saved quotation and tap “Convert to PO”.</p>';
+  b.querySelectorAll("[data-open]").forEach(e=>e.onclick=()=>{ BM.open=e.dataset.open; render(); });
+}
+function detail(b){
+  const q=BM.quotes.find(x=>String(x.id)===String(BM.open)); if(!q){ BM.open=null; return render(); }
+  const l=lines(q), hist=BM.log.filter(x=>String(x.quotation_id)===String(q.id));
+  const norm=v=>String(v||"").trim().toUpperCase();
+  const sup=x=>{ let o=0,g=0; _indRows.filter(r=>r.qno===q.doc_no).forEach(r=>(r.items||[]).forEach((it,k)=>{
+    if(norm(it.desc)===norm(x.desc)&&norm(it.colour).replace(/^[-—]$/,"")===norm(x.colour).replace(/^[-—]$/,"")){ o+=num(it.qty); g+=num((r.received||{})[k]); } })); return {o:r3(o),g:r3(g)}; };
+  b.innerHTML='<button type="button" id="bmBack">Back to list</button><h3 style="margin:10px 0">'+esc(q.doc_no)+' — '+esc(q.cust_name)+'</h3>'+
+    '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px;background:#fff"><tr><th '+th+'>Item</th><th '+th+'>Unit</th><th '+th+'>Ordered</th><th '+th+'>Supplied</th><th '+th+'>Balance</th><th '+th+'>Ordered on supplier</th><th '+th+'>Received from supplier</th><th '+th+'>Supply now</th></tr>'+
+    l.map((x,i)=>'<tr><td '+td+'>'+esc([x.brand,x.desc,x.colour].filter(v=>v&&v!=="—").join(" · "))+'</td><td '+td+'>'+esc(x.unit)+'</td><td '+td+'>'+x.ord+'</td><td '+td+'>'+x.got+'</td><td '+td+'><b style="color:'+(x.bal?"#c0392b":"#1b7a4a")+'">'+x.bal+'</b></td><td '+td+'>'+sup(x).o+'</td><td '+td+'>'+sup(x).g+'</td><td '+td+'>'+(x.bal?'<input type="number" min="0" step="any" data-i="'+i+'" style="width:80px">':"✔")+'</td></tr>').join("")+'</table></div>'+
+    '<p>Date <input type="date" id="bmDate" value="'+new Date().toLocaleDateString("en-CA")+'"> Note / DC No <input id="bmNote"> <button type="button" id="bmSave" style="background:#1b7a4a;color:#fff">Save supplied qty</button></p>'+
+    (hist.length?'<h4>Supply history</h4>'+hist.map(h=>'<div style="font-size:12px;margin-bottom:4px">'+esc(h.supply_date)+' — '+esc(h.item_desc)+' — <b>'+num(h.qty)+'</b> '+esc(h.note)+' <button type="button" data-del="'+esc(h.id)+'">Delete</button></div>').join(""):"");
+  $("bmBack").onclick=()=>{ BM.open=null; render(); };
+  $("bmSave").onclick=async()=>{
+    const rows=[]; let bad="";
+    b.querySelectorAll("[data-i]").forEach(e=>{ const x=l[+e.dataset.i], n=num(e.value); if(!n) return;
+      if(n<0||n>x.bal) bad=x.desc+" (balance "+x.bal+")";
+      rows.push({quotation_id:String(q.id),item_key:x.k,item_desc:x.desc,qty:n,supply_date:$("bmDate").value,note:$("bmNote").value.trim()}); });
+    if(bad) return alert("Check quantity for "+bad);
+    if(!rows.length) return alert("Enter at least one quantity.");
+    if(!$("bmDate").value) return alert("Select the date.");
+    $("bmSave").disabled=true;
+    const r=await sb.from("qtn_supply").insert(rows);
+    if(r.error){ $("bmSave").disabled=false; return alert("Not saved: "+r.error.message); }
+    refresh();
+  };
+  b.querySelectorAll("[data-del]").forEach(e=>e.onclick=async()=>{
+    if(!confirm("Delete this supply entry?")) return;
+    const r=await sb.from("qtn_supply").delete().eq("id",e.dataset.del);
+    if(r.error) return alert("Not deleted: "+r.error.message);
+    refresh();
+  });
+}
+function supRows(){
+  const out=[];
+  _indRows.forEach(r=>{
+    const po=[...BM.po.values()].find(p=>p.kind==="SUP"&&(r.no===p.doc_no||r.no.startsWith(p.doc_no+" (")));
+    (r.items||[]).forEach((it,k)=>{
+      const ord=num(it.qty), got=num((r.received||{})[k]), bal=(r.received||{})._closed?0:Math.max(0,r3(ord-got));
+      const row={no:r.no,po:po?po.po_no:"",supplier:r.supplier||"",cust:r.cust||"",desc:it.desc||"",colour:it.colour||"",unit:it.unit||"",ord,got,bal};
+      if(!BM.search||[row.no,row.po,row.supplier,row.cust,row.desc].join(" ").toLowerCase().includes(BM.search)) out.push(row);
+    });
+  });
+  return out;
+}
+function supplier(b){
+  const rows=supRows().filter(x=>x.bal>0);
+  b.innerHTML=rows.length?'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px;background:#fff"><tr>'+["Supplier PO","Indent","Supplier","For","Item","Ordered","Received","Pending",""].map(h=>'<th '+th+'>'+h+'</th>').join("")+'</tr>'+
+    rows.map(x=>'<tr>'+[x.po||"Not raised",x.no,x.supplier,x.cust,[x.desc,x.colour].filter(v=>v&&v!=="-"&&v!=="—").join(" · "),x.ord,x.got,x.bal].map(v=>'<td '+td+'>'+esc(v)+'</td>').join("")+'<td '+td+'><button type="button" data-rc="'+esc(x.no)+'">Receive</button></td></tr>').join("")+'</table></div>'
+    :'<p>No material pending from suppliers.</p>';
+  b.querySelectorAll("[data-rc]").forEach(e=>e.onclick=async()=>{ await openReceive(e.dataset.rc); });
+}
+function excel(){
+  if(BM.tab==="sup"){
+    const d=[["Supplier PO","Indent","Supplier","For","Item","Colour","Unit","Ordered","Received","Pending"]].concat(supRows().map(x=>[x.po,x.no,x.supplier,x.cust,x.desc,x.colour,x.unit,x.ord,x.got,x.bal]));
+    const w=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet(d),"Supplier Pending"); return XLSX.writeFile(w,"Supplier_Pending.xlsx");
+  }
+  const data=[["Quotation","Date","Customer","Customer PO","Brand","Item","Colour","Unit","Ordered","Supplied","Balance"]];
+  shown().forEach(q=>lines(q).forEach(x=>data.push([q.doc_no,q.doc_date,q.cust_name,poNo(q.id),x.brand,x.desc,x.colour,x.unit,x.ord,x.got,x.bal])));
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(data),"Balance Material"); XLSX.writeFile(wb,"Balance_Material.xlsx");
+}
+async function refresh(id){
+  try{ await load(id||BM.open); render(); }
+  catch(e){ const b=$("bmBody"); if(b) b.innerHTML='<p style="color:#c0392b">Could not load: '+esc(e.message)+'<br>If a table is missing, run the SQL in Supabase.</p>'; }
+}
+window.openBalanceDash=function(id){ BM.tab="cust"; BM.open=id||null; BM.search=""; shell(); $("bmBody").textContent="Loading…"; refresh(id); };
+window.openQtnSupply=function(){
+  if(currentDocType!=="QTN"&&currentDocType!=="PI") return alert("Open a saved Quotation or Proforma first.");
+  if(!currentQuotationId) return alert("Save the quotation first.");
+  openBalanceDash(currentQuotationId);
+};
+window.convertToPO=async function(){
+  const t=currentDocType, sup=t==="IND";
+  if(!sup&&t!=="QTN"&&t!=="PI") return alert("Open a saved Quotation, Proforma or Indent first.");
+  const id=currentQuotationId, doc=(qno.value||"").trim();
+  if(!id||!doc) return alert("Save the document first.");
+  try{ await loadPO(); }catch(e){ return alert("Run the SQL for the qtn_po table first.\n\n"+e.message); }
+  const old=BM.po.get(String(id))||{};
+  const no=prompt(sup?"Purchase Order number for the SUPPLIER:":"CUSTOMER's Purchase Order number:",old.po_no||(sup?doc.replace("IND","PO"):""));
+  if(!no||!no.trim()) return;
+  const date=prompt("PO date (YYYY-MM-DD):",old.po_date||new Date().toLocaleDateString("en-CA"));
+  if(!date) return;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||isNaN(Date.parse(date))) return alert("Enter the date as YYYY-MM-DD.");
+  const row={quotation_id:String(id),doc_no:doc,kind:sup?"SUP":"CUST",po_no:no.trim(),po_date:date};
+  const r=await sb.from("qtn_po").upsert(row);
+  if(r.error) return alert("Not saved: "+r.error.message);
+  BM.po.set(String(id),row);
+  alert(sup?"Supplier PO saved. Print the Indent to get the Purchase Order.":"Customer PO saved. Balance is in Balance Material.");
+};
+window.supplierPO=()=>currentDocType==="IND"?BM.po.get(String(currentQuotationId)):null;
+loadPO().catch(()=>{});
+window.openIndentReceipt=function(){
+  const no=(qno.value||"").trim();
+  if(!currentQuotationId||!no) return alert("Save the Indent first.");
+  openIndentTracker(); indFilt("ALL"); indSearch(no);
+};
 })();
 </script>
 </body>
