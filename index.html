@@ -183,7 +183,7 @@ body.pdf-export-mode.firm-eesha .section-panel{background:#fff!important;border:
 
 <div class="company-header">
   <h2 id="firmTitle">⚡ SAI GANESH ELECTRICALS – SSE</h2>
-  <div class="tagline">PLOT NO.19/P, SHOP NO.9, GROUND FLOOR, RAGHAVENDRA COLONY, SUCHITRA, HYDERABAD</div>
+  <div class="tagline" id="firmAddrLine">SHOP NO. 2, H.NO.6-204/1, SREE DURGA ESTATES, BOUDHA NAGAR COLONY, BANK COLONY ROAD, SUCHITRA, HYDERABAD, TELANGANA, INDIA, PIN-500067</div>
   <div class="contact">DASARI KRISHNA &nbsp;|&nbsp; PH: 9885750057 &nbsp;|&nbsp; Email: <a href="mailto:krishnadsge@gmail.com">krishnadsge@gmail.com</a></div>
   <div class="deal-line">✦ Wires &bull; Cables &bull; Switches &bull; Lighting &bull; Cable Trays &bull; Metal Boxes ✦</div>
   <div class="no-print" style="margin-top:10px"><label style="display:inline;color:#fff;font-size:12px;margin-right:6px">🏢 Firm:</label><select id="firmSelect" onchange="onFirmChange(this.value)" style="width:auto;font-weight:700;padding:5px 8px"><option value="SGE">SAI GANESH ELECTRICALS – SSE</option><option value="EESHA">EESHA'S LIGHTS</option></select></div>
@@ -214,6 +214,7 @@ function setFirm(k){
   if(!FIRMS[k]) k="SGE"; currentFirm=k;
   try{ localStorage.setItem("SSE_FIRM",k); }catch(e){}
   document.body.classList.toggle("firm-eesha",k==="EESHA"); const t=document.getElementById("firmTitle"); if(t) t.textContent="⚡ "+firmName();
+  const fa=document.getElementById("firmAddrLine"); if(fa) fa.textContent=k==="EESHA"?"PLOT NO.19/P, SHOP NO.9, GROUND FLOOR, RAGHAVENDRA COLONY, SUCHITRA, HYDERABAD":"SHOP NO. 2, H.NO.6-204/1, SREE DURGA ESTATES, BOUDHA NAGAR COLONY, BANK COLONY ROAD, SUCHITRA, HYDERABAD, TELANGANA, INDIA, PIN-500067";
   const sel=document.getElementById("firmSelect"); if(sel) sel.value=k;
   document.title=(k==="EESHA"?"EESHA'S LIGHTS":"SSE")+" – Quotation Builder";
 }
@@ -355,6 +356,8 @@ setFirm(currentFirm);
     <div style="margin-top:8px">
       <label>📍 Delivery Address</label>
       <textarea id="indDelAddr" rows="3" autocomplete="off" placeholder="Full delivery address" style="width:100%;box-sizing:border-box;resize:vertical;font-family:inherit;font-size:13px;padding:7px 9px;border:1px solid #c5d3e8;border-radius:6px"></textarea>
+      <label style="margin-top:8px;display:block">🧾 Invoice Address (for PO)</label>
+      <textarea id="indInvAddr" rows="3" autocomplete="off" placeholder="Leave blank to use the firm's own address" style="width:100%;box-sizing:border-box;resize:vertical;font-family:inherit;font-size:13px;padding:7px 9px;border:1px solid #c5d3e8;border-radius:6px"></textarea>
     </div>
     <div style="margin-top:8px"><button type="button" onclick="openIndentReceipt()" style="font-size:11px;padding:4px 10px;background:#1b7a4a;color:#fff;border:none;border-radius:4px;cursor:pointer">📥 Material Received / Pending</button></div>
     <div id="indQtnInfo" style="display:none;margin-top:8px;padding:8px 10px;background:#e8f5ee;border:1px solid #9fd3b5;border-radius:6px;font-size:12px;align-items:center;gap:10px;flex-wrap:wrap">
@@ -1973,7 +1976,7 @@ function indDeliveryInfo(){
   const site=((document.getElementById("indSite")||{}).value||"").trim();
   const phone=((document.getElementById("indSitePhone")||{}).value||"").trim();
   const val=id=>((document.getElementById(id)||{}).value||"").trim();
-  return {site,phone,spa:val("indSpaNo"),lot:val("indLotNo"),addr:val("indDelAddr")};
+  return {site,phone,spa:val("indSpaNo"),lot:val("indLotNo"),addr:val("indDelAddr"),inv:val("indInvAddr")};
 }
 function buildIndentDocPages(onlyGroup){
   const esc=v=>String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -2027,7 +2030,7 @@ function buildIndentDocPages(onlyGroup){
       <div style="font-family:Arial,sans-serif;color:#1a1a1a;padding:14px;${last?"":"page-break-after:always"}">
         <div style="text-align:center;border-bottom:3px solid #185FA5;padding-bottom:10px;margin-bottom:14px">
           <div style="font-size:19px;font-weight:800;letter-spacing:1px;color:#185FA5">${firmName()}</div>
-          <div style="font-size:11px;color:#555">PLOT NO.19/P, SHOP NO.9, GROUND FLOOR, RAGHAVENDRA COLONY, SUCHITRA, HYDERABAD</div>
+          <div style="font-size:11px;color:#555">${currentFirm==="EESHA"?"PLOT NO.19/P, SHOP NO.9, GROUND FLOOR, RAGHAVENDRA COLONY, SUCHITRA, HYDERABAD":"SHOP NO. 2, H.NO.6-204/1, SREE DURGA ESTATES, BOUDHA NAGAR COLONY, BANK COLONY ROAD, SUCHITRA, HYDERABAD, TELANGANA, INDIA, PIN-500067"}</div>
           ${currentFirm==="EESHA"?"":`<div style="font-size:11px;color:#555">DASARI KRISHNA | PH: 9885750057 | krishnadsge@gmail.com</div>`}
           <div style="font-size:15px;font-weight:700;margin-top:8px;text-transform:uppercase">${(window.supplierPO&&window.supplierPO())?"Purchase Order":"Material Indent / Purchase Order"} — ${esc(g)}</div>
         </div>
@@ -2036,6 +2039,7 @@ function buildIndentDocPages(onlyGroup){
             const po=window.supplierPO&&window.supplierPO(); if(po) h+=`<tr><td style="padding:3px 0"><b>PO No:</b> ${esc(po.po_no)}</td><td style="padding:3px 0"><b>PO Date:</b> ${esc(po.po_date.split("-").reverse().join("/"))}</td></tr>`;
             if(di.spa||di.lot) h+=`<tr><td style="padding:3px 0"><b>SPA No:</b> ${esc(di.spa||"-")}</td><td style="padding:3px 0"><b>Lot No:</b> ${esc(di.lot||"-")}</td></tr>`;
             if(di.site||di.phone) h+=`<tr><td style="padding:3px 0"><b>Delivery At (Site):</b> ${esc(di.site||"-")}</td><td style="padding:3px 0"><b>Phone:</b> ${esc(di.phone||"-")}</td></tr>`;
+            h+=`<tr><td colspan="2" style="padding:3px 0"><b>Invoice Address:</b> ${esc(di.inv||(firmName()+", "+(currentFirm==="EESHA"?"PLOT NO.19/P, SHOP NO.9, GROUND FLOOR, RAGHAVENDRA COLONY, SUCHITRA, HYDERABAD":"SHOP NO. 2, H.NO.6-204/1, SREE DURGA ESTATES, BOUDHA NAGAR COLONY, BANK COLONY ROAD, SUCHITRA, HYDERABAD, TELANGANA, INDIA, PIN-500067"))).replace(/\n/g,"<br>")}</td></tr>`;
             if(di.addr) h+=`<tr><td colspan="2" style="padding:3px 0"><b>Delivery Address:</b> ${esc(di.addr).replace(/\n/g,"<br>")}</td></tr>`;
             return h; })()}
         </table>
@@ -2157,7 +2161,7 @@ function _exportIndentExcelBrandWise(){
   const num=v=>parseFloat(String(v==null?"":v).replace(/[₹,\s]/g,""))||0;
   names.forEach((g,i)=>setTimeout(()=>{
     const head=["S.No","Brand / Line","Item Code","Description","Colour","Unit","Qty"].concat(showRates?["Net Rate","Amount"]:[]);
-    const data=[[firmName()],["Material Indent / Purchase Order — "+g],[],["Indent No",qno.value,"Date",qdate.value],["SPA No",indDeliveryInfo().spa,"Lot No",indDeliveryInfo().lot],["Delivery At (Site)",indDeliveryInfo().site,"Phone",indDeliveryInfo().phone],["Delivery Address",indDeliveryInfo().addr],["Supplier",(!indHasAssign()&&names.length===1&&custName.value)?custName.value:g],[],head];
+    const data=[[firmName()],["Material Indent / Purchase Order — "+g],[],["Indent No",qno.value,"Date",qdate.value],["SPA No",indDeliveryInfo().spa,"Lot No",indDeliveryInfo().lot],["Delivery At (Site)",indDeliveryInfo().site,"Phone",indDeliveryInfo().phone],["Delivery Address",indDeliveryInfo().addr],["Invoice Address",indDeliveryInfo().inv||(currentFirm==="EESHA"?"PLOT NO.19/P, SHOP NO.9, GROUND FLOOR, RAGHAVENDRA COLONY, SUCHITRA, HYDERABAD":firmName()+", SHOP NO. 2, H.NO.6-204/1, SREE DURGA ESTATES, BOUDHA NAGAR COLONY, BANK COLONY ROAD, SUCHITRA, HYDERABAD, TELANGANA, INDIA, PIN-500067")],["Supplier",(!indHasAssign()&&names.length===1&&custName.value)?custName.value:g],[],head];
     let total=0;
     groups[g].forEach((c,k)=>{
       const row=[k+1,c[1].innerText.trim(),c[2].innerText.trim(),c[3].innerText.trim(),c[4].innerText.trim(),c[6].innerText.trim(),c[7].innerText.trim()];
@@ -2371,7 +2375,7 @@ function buildIndentPages(lastShortfalls,lastUntracked,tag){
       <div style="font-family:Arial,sans-serif;color:#1a1a1a;padding:14px;${isLastPage?"":"page-break-after:always"}">
         <div style="text-align:center;border-bottom:3px solid #185FA5;padding-bottom:10px;margin-bottom:14px">
           <div style="font-size:19px;font-weight:800;letter-spacing:1px;color:#185FA5">${firmName()}</div>
-          <div style="font-size:11px;color:#555">PLOT NO.19/P, SHOP NO.9, GROUND FLOOR, RAGHAVENDRA COLONY, SUCHITRA, HYDERABAD</div>
+          <div style="font-size:11px;color:#555">${currentFirm==="EESHA"?"PLOT NO.19/P, SHOP NO.9, GROUND FLOOR, RAGHAVENDRA COLONY, SUCHITRA, HYDERABAD":"SHOP NO. 2, H.NO.6-204/1, SREE DURGA ESTATES, BOUDHA NAGAR COLONY, BANK COLONY ROAD, SUCHITRA, HYDERABAD, TELANGANA, INDIA, PIN-500067"}</div>
           ${currentFirm==="EESHA"?"":`<div style="font-size:11px;color:#555">DASARI KRISHNA | PH: 9885750057 | krishnadsge@gmail.com</div>`}
           <div style="font-size:15px;font-weight:700;margin-top:8px;text-transform:uppercase">${tag?tag+" — ":""}Material Indent / Purchase Order — ${brand}</div>
         </div>
@@ -4098,7 +4102,7 @@ async function reopenQuotation(id){
       onIndForChange();
       if(document.getElementById("indSite")) document.getElementById("indSite").value=ij.indSite||"";
       if(document.getElementById("indSitePhone")) document.getElementById("indSitePhone").value=ij.indSitePhone||"";
-      [["indSpaNo",ij.indSpaNo],["indLotNo",ij.indLotNo],["indDelAddr",ij.indDelAddr]].forEach(([id,v])=>{ const e=document.getElementById(id); if(e) e.value=v||""; });
+      [["indSpaNo",ij.indSpaNo],["indLotNo",ij.indLotNo],["indDelAddr",ij.indDelAddr],["indInvAddr",ij.indInvAddr]].forEach(([id,v])=>{ const e=document.getElementById(id); if(e) e.value=v||""; });
       if(document.getElementById("remarksInput")) document.getElementById("remarksInput").value=ij.remarks||"";
     }catch(e){ /* older indent saved before this field existed — leave blank */ }
   }
@@ -4655,7 +4659,7 @@ function onIndForChange(){
 function resetIndFor(){
   const a=document.getElementById("indFor"), b=document.getElementById("indForName");
   if(a) a.value=""; if(b) b.value=""; indPick=null; showIndQtnInfo(); onIndForChange();
-  ["indSite","indSitePhone","indSpaNo","indLotNo","indDelAddr"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; });
+  ["indSite","indSitePhone","indSpaNo","indLotNo","indDelAddr","indInvAddr"].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=""; });
 }
 /* Quotation list picker: Customer name / site is fetched from saved quotations (QTN / PI / CB) */
 let indQtnList=null, indQtnLoadedAt=0, indPick=null;   // indPick={id,doc_no,cust_name}
@@ -4759,7 +4763,7 @@ function indRemarksJSON(){
     indRef:indPick?indPick.doc_no:"", indRefId:indPick?indPick.id:"",
     indSite:((document.getElementById("indSite")||{}).value||"").trim(),
     indSitePhone:((document.getElementById("indSitePhone")||{}).value||"").trim(),
-    indSpaNo:indDeliveryInfo().spa, indLotNo:indDeliveryInfo().lot, indDelAddr:indDeliveryInfo().addr,
+    indSpaNo:indDeliveryInfo().spa, indLotNo:indDeliveryInfo().lot, indDelAddr:indDeliveryInfo().addr, indInvAddr:indDeliveryInfo().inv,
     remarks:(document.getElementById("remarksInput")||{}).value||""});
 }
 /* ---- CUSTOMER RETURN (credit note): items picked from ONE OR MORE Cash Bills, or typed in when there is no bill ---- */
@@ -6736,8 +6740,8 @@ function buildDeliveryChallanHTML(){
     <div style="font-family:Arial,sans-serif;color:#000;padding:16px;background:#fff">
       <div style="text-align:center;font-size:17px;font-weight:800;letter-spacing:1px;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:4px">DELIVERY CHALLAN</div>
       <div style="text-align:center;font-size:16px;font-weight:800;margin-top:6px">${firmName()}</div>
-      <div style="text-align:center;font-size:11px;margin-top:2px">#Plot No. 19, Shop No. 9, Ground Floor, Raghavendra Colony, Suchitra, Quthbullapur Mandal</div>
-      <div style="text-align:center;font-size:11px;margin-bottom:10px">Medchal,Malkajgiri, Hyd.${currentFirm==="EESHA"?"":" ,Ph:9885750057, E-mail: Krishnadsge@gmail.com"}</div>
+      ${currentFirm==="EESHA"?`<div style="text-align:center;font-size:11px;margin-top:2px">#Plot No. 19, Shop No. 9, Ground Floor, Raghavendra Colony, Suchitra, Quthbullapur Mandal</div>
+      <div style="text-align:center;font-size:11px;margin-bottom:10px">Medchal,Malkajgiri, Hyd.</div>`:`<div style="text-align:center;font-size:11px;margin-top:2px;margin-bottom:10px">SHOP NO. 2, H.NO.6-204/1, SREE DURGA ESTATES, BOUDHA NAGAR COLONY, BANK COLONY ROAD, SUCHITRA, HYDERABAD, TELANGANA, INDIA, PIN-500067, Ph:9885750057, E-mail: Krishnadsge@gmail.com</div>`}
       <div style="width:100%;overflow:hidden;border:1px solid #000;margin-bottom:14px;font-size:12px;box-sizing:border-box">
         <div style="float:left;width:54%;padding:8px 10px;border-right:1px solid #000;box-sizing:border-box">
           <div style="font-weight:700">To</div>
