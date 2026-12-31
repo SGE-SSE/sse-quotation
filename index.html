@@ -177,6 +177,14 @@ body.pdf-export-mode.firm-eesha .totals-table .grandtotal-row td,body.pdf-export
 body.pdf-export-mode.firm-eesha .section-title,body.pdf-export-mode.firm-eesha label{color:#000!important;border-left-color:#000!important}
 body.pdf-export-mode.firm-eesha .section-panel{background:#fff!important;border:1px solid #999!important}
 </style>
+<style>
+/* highlighted payment terms */
+tr:has(> #tcBottomPayment) > td, tr:has(> #tcBottomPaymentCmp) > td{
+  background:#ffff00 !important; color:#000 !important; font-weight:900 !important; font-size:12.5px !important;
+  border-top:1px solid #c5d3e8 !important; border-bottom:1px solid #c5d3e8 !important;
+  -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important;
+}
+</style>
 </head>
 <body>
 <div class="card" id="printArea">
@@ -6622,7 +6630,8 @@ function buildEeshaDocHTML(){
   totals+=tot("Net Payable",T("netPayable"),true);
   const rem=shown("remarksRow")?T("tcBottomRemarks"):"";
   const term=(l,v)=>`<tr><td style="padding:2px 0;width:100px;font-weight:700">${l}</td><td style="padding:2px 0;width:10px">:</td><td style="padding:2px 0">${E(v)}</td></tr>`;
-  const terms=term("PAYMENTS",T("tcBottomPayment"))+term("STOCK","EX STOCK")+term("VALIDITY",T("tcBottomValidity"))+term("TOLERANCE","+/- 5%")+term("DELIVERY","WITHIN 7 DAYS OF ORDER CONFIRMATION")+`<tr><td colspan="3" style="padding:2px 0;font-weight:800">TRANSPORTATION EXTRA</td></tr>`+(rem?term("REMARKS",rem):"");
+  const hi="padding:5px 6px;font-weight:900;font-size:1.05em;background:#ffff00;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact;border-top:1px solid #c5d3e8;border-bottom:1px solid #c5d3e8";
+  const terms=`<tr><td style="${hi};width:100px">PAYMENTS</td><td style="${hi};width:10px">:</td><td style="${hi}">${E(T("tcBottomPayment"))}</td></tr>`+term("STOCK","EX STOCK")+term("VALIDITY",T("tcBottomValidity"))+term("TOLERANCE","+/- 5%")+term("DELIVERY","WITHIN 7 DAYS OF ORDER CONFIRMATION")+`<tr><td colspan="3" style="padding:2px 0;font-weight:800">TRANSPORTATION EXTRA</td></tr>`+(rem?term("REMARKS",rem):"");
   const wire=document.getElementById("indWireSummary");
   const wireHTML=(wire&&wire.style.display!=="none"&&wire.innerHTML.trim())?`<div style="margin-top:12px;page-break-inside:avoid">${wire.innerHTML}</div>`:"";
   return `<div style="font-family:Arial,sans-serif;color:#000;padding:14px;background:#fff">
