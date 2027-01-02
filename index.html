@@ -2915,6 +2915,7 @@ async function performUpdateExistingQuotation(){
       ({ error: updErr } = await sb.from("quotations").update(payload).eq("id", currentQuotationId));
     }
     if(updErr) throw updErr;
+    await savePayTerms("id",currentQuotationId);
     status.textContent = `Updated ${qno.value} ✓ (same document — no new serial used)`;
     setTimeout(()=>status.textContent="", 5000);
     if(currentDocType==="DC") renderDcBillingStatus(currentQuotationId, JSON.parse(remarksVal));
@@ -3001,6 +3002,7 @@ async function performInsertNewQuotation(){
       if(!saveErr){
         lastErr = null;
         currentQuotationId = savedRow?.id || null; _savedDocType = currentDocType;
+        if(currentQuotationId) await savePayTerms("id",currentQuotationId);
         currentStockReduced = false; currentStockReducedAt = null; currentStockReducedLocation = null;
         break;
       }
@@ -3088,6 +3090,7 @@ async function saveCmpQuotation(){
       if(!(saveErr.code === "23505" && /doc_no/i.test(saveErr.message||""))) break;
     }
     if(lastErr) throw lastErr;
+    await savePayTerms("doc_no",docNo);
     document.getElementById("cmpQno").value = docNo;
     status.textContent = `Saved as ${docNo} ✓`;
     setTimeout(()=>status.textContent="", 5000);
@@ -4138,6 +4141,7 @@ async function reopenQuotation(id){
     const rounded=Math.round(parseFloat(document.getElementById("gt").innerText)||0), saved=parseFloat(q.net_payable);
     if(!isNaN(saved) && rounded-saved>=1 && saved>=0){ document.getElementById("writeOffInput").value=+(rounded-saved).toFixed(2); calc(); }
   }
+  applyPayTerms(q.pay_terms);
   closePartyHistory();
   closeDcDashboard();
   if(document.getElementById("pbDashboardModal")) closePbDashboard();
@@ -4307,6 +4311,7 @@ async function reopenCmpQuotation(id){
 
   renderCmpTable();
   calcCmpTotals();
+  applyPayTerms(q.pay_terms);
   syncPartyFields('compare');
   closePartyHistory();
   document.getElementById("saveStatusCmp").textContent=`Loaded ${q.doc_no} — review, then Save/Print.`;
@@ -4316,6 +4321,22 @@ async function reopenCmpQuotation(id){
 
 <script>
 /* ===== T&C ===== */
+/* Payment terms are saved with each quotation and restored on reopen */
+async function savePayTerms(col,val){
+  const g=id=>(document.getElementById(id)||{}).value||"";
+  const pt={v:g("payTermSelect"),pct:g("advancePct"),rem:g("remainTermSelect"),days:g("pdcDays")};
+  const {error}=await sb.from("quotations").update({pay_terms:pt}).eq(col,val);
+  if(error) alert("Document saved, but PAYMENT TERMS were not saved. Run pay_terms.sql in Supabase, then save again.\n\n"+error.message);
+}
+function applyPayTerms(pt){
+  pt=pt||{};
+  const set=(id,v)=>{ const e=document.getElementById(id); if(e) e.value=v; };
+  set("payTermSelect",pt.v||"AGAINST DELIVERY");
+  set("advancePct",pt.pct||"");
+  set("remainTermSelect",pt.rem||document.getElementById("remainTermSelect").options[0].value);
+  set("pdcDays",pt.days||"");
+  handlePayTermChange();
+}
 function handlePayTermChange(){
   const v=document.getElementById("payTermSelect").value;
   const isPartial=(v==="PARTIAL ADVANCE");
@@ -7716,7 +7737,7 @@ switchDocType=function(){window._edPayQ=null;const el=document.getElementById('c
 getNextDocSerial=async function(partyId,docType,fy){
   const pfx=firmPrefix();
   const start=(currentFirm==="EESHA")?1:(DOC_SERIAL_START[docType]||1);   // EESHA'S LIGHTS starts every series at 001
-  const re=new RegExp('^'+pfx+docType+'-(\\d+)(?:\\D|$)');
+  const re=new RegExp('^'+pfx+docType+'-(?:CMP-)?(\\d+)(?:\\D|$)');
   const serialOf=no=>{const m=re.exec(String(no||'').trim());return m?parseInt(m[1],10):0;};
   // old count-based number (lower bound)
   let q=sb.from("quotations").select("id",{count:"exact",head:true}).eq("doc_type",docType).like("doc_no",pfx+"%").gte("doc_date",fy.startStr).lt("doc_date",fy.endExclusiveStr);
@@ -7737,7 +7758,12 @@ getNextDocSerial=async function(partyId,docType,fy){
   }
   // numbers already issued to bills that were later deleted must not be reused
   try{
-    const {data:dl}=await sb.from("deleted_quotations").select("doc_no,doc_type,doc_date,party_id").eq("doc_type",docType).limit(5000);
+    let dl=[];
+    for(let f=0;;f+=1000){
+      const {data,error:e3}=await sb.from("deleted_quotations").select("doc_no,doc_type,doc_date,party_id").eq("doc_type",docType).order("deleted_at",{ascending:false}).range(f,f+999);
+      if(e3) break;
+      dl=dl.concat(data||[]); if(!data||data.length<1000) break;
+    }
     (dl||[]).forEach(r=>{
       if(docType==="QTN"&&String(r.party_id)!==String(partyId))return;
       const d=String(r.doc_date||"");if(d&&(d<fy.startStr||d>=fy.endExclusiveStr))return;
